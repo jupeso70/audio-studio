@@ -12,18 +12,20 @@ from cd_ripper import rip_tracks
 from concurrent.futures import ThreadPoolExecutor
 from cd_metadata import lookup, cover, custom_metadata, save_custom, disc_id, CACHE, clear_cache, search_album
 from metadata_editor import MetadataEditor
-from ui_theme import Banner, apply_theme, dark_title, playback_icon
+from ui_theme import asset, Banner, apply_theme, dark_title, playback_icon
 from pathlib import Path
 from array import array
 import miniaudio
 from cd_reader import CD, Track, drives, stream_track
 from mutagen import File
-from PyQt5.QtCore import Qt, QTimer, pyqtSignal, QSettings, QThread
-from PyQt5.QtGui import QPixmap, QColor, QBrush, QKeySequence, QDrag
-from PyQt5.QtWidgets import (QApplication,QWidget,QVBoxLayout,QHBoxLayout,QTabWidget,QPushButton,QListWidget,QLabel,QSlider,QFileDialog,QMessageBox,QComboBox,QInputDialog,QCheckBox,QProgressBar,QLineEdit,QAbstractItemView,QTreeWidget,QTreeWidgetItem,QGridLayout,QStyle,QStyleOptionSlider,QDialog,QShortcut)
+from PyQt5.QtCore import QUrl, Qt, QTimer, pyqtSignal, QSettings, QThread
+from PyQt5.QtGui import QDesktopServices, QPixmap, QColor, QBrush, QKeySequence, QDrag
+from PyQt5.QtWidgets import (QApplication,QWidget,QVBoxLayout,QHBoxLayout,QTabWidget,QPushButton,QListWidget,QLabel,QSlider,QFileDialog,QMessageBox,QComboBox,QInputDialog,QCheckBox,QProgressBar,QLineEdit,QAbstractItemView,QTreeWidget,QTreeWidgetItem,QGridLayout,QStyle,QStyleOptionSlider,QDialog,QShortcut,QMenuBar,QTextBrowser)
 
 FORMATS={'.mp3','.wav','.flac','.ogg'}
 RATE=44100
+VERSION="0.8.0"
+PROJECT_URL="https://github.com/jupeso70/audio-studio"
 class ClickableSlider(QSlider):
     clicked = pyqtSignal()
     def mousePressEvent(self,event):
@@ -166,14 +168,14 @@ class Player(QWidget):
     def __init__(self):
         super().__init__(); self.paths=[]; self.index=-1; self.device=None; self.stream=None; self.frames=0; self.duration=0; self.ended=False; self.error=None; self.paused=False; self.gain=.75
         self.closing=False; self.loader=None; self.load_dialog=None; self.load_buttons=[]; self.serial=0; self.sort_column=-1; self.sort_reverse=False
-        self.setObjectName('mainWindow'); self.setWindowTitle('Audio Studio v0.7.0'); self.resize(1050,800)
+        self.setObjectName('mainWindow'); self.setWindowTitle(f'Audio Studio v{VERSION}'); self.resize(1050,800)
         self.settings=QSettings('jupeso70','AudioStudio'); geometry=self.settings.value('geometry')
         if geometry is not None:self.restoreGeometry(geometry)
         self.resume_path=None; self.resume_offset=0; self.restoring=None
         self.music_folder=self.settings.value("music_folder",str(Path.home()/"Music"),type=str)
         self.order=PlayOrder(); self.shuffle=self.settings.value("shuffle",False,type=bool); self.repeat=self.settings.value("repeat","OFF")
         if self.repeat not in ("OFF","ALL","ONE"):self.repeat="OFF"
-        root=QVBoxLayout(self); root.setContentsMargins(2,2,2,2); root.setSpacing(0); tabs=QTabWidget(); root.addWidget(tabs)
+        root=QVBoxLayout(self); root.setContentsMargins(2,2,2,2); root.setSpacing(0); self.setup_menu(root); tabs=QTabWidget(); root.addWidget(tabs)
         page=QWidget(); tabs.addTab(page,'Music Player'); layout=QVBoxLayout(page); page.setObjectName('playerPage'); page.setAttribute(Qt.WA_StyledBackground, True); page.setStyleSheet('QWidget#playerPage { background-color: #E8F0FA; }')
         self.cover=QLabel(); self.cover.setObjectName('cover'); self.cover.setFixedSize(140,140); self.cover.setAlignment(Qt.AlignCenter); self.cover.setText('No cover')
         self.info=QLabel('Add music to begin'); self.info.setWordWrap(True); top=QHBoxLayout(); top.addWidget(self.cover); info_box=QVBoxLayout(); info_box.addWidget(self.info); top.addLayout(info_box,1); top.addWidget(Banner('player_banner.png',140, width=420),2); top.addSpacing(65); layout.addLayout(top)
@@ -257,6 +259,45 @@ class Player(QWidget):
             if state is not None:table.header().restoreState(state)
         self.list.header().setSortIndicatorShown(False)
         QTimer.singleShot(0,self.restore_session)
+    def setup_menu(self, root):
+        menu=QMenuBar(self); menu.setNativeMenuBar(False); root.setMenuBar(menu)
+        settings=menu.addMenu('Settings')
+        settings.addAction('Restore default settings', self.reset_settings)
+        help_menu=menu.addMenu('Help')
+        help_menu.addAction('User Guide', lambda: self.show_document('User Guide','USER_GUIDE.md'))
+        help_menu.addAction('GitHub Repository', lambda: QDesktopServices.openUrl(QUrl(PROJECT_URL)))
+        help_menu.addAction('License', lambda: self.show_document('License','LICENSE'))
+        help_menu.addSeparator(); help_menu.addAction('About Audio Studio', self.show_about)
+
+    def show_document(self, title, filename):
+        dialog=QDialog(self); dialog.setWindowTitle(title); dialog.resize(760,600)
+        layout=QVBoxLayout(dialog); browser=QTextBrowser(dialog); layout.addWidget(browser)
+        base=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent.parent))
+        try:
+            content=(base/filename).read_text(encoding='utf-8')
+            if filename.endswith('.md') and hasattr(browser,'setMarkdown'): browser.setMarkdown(content)
+            else: browser.setPlainText(content)
+        except OSError as exc: browser.setPlainText(f'Unable to open {filename}: {exc}')
+        button=QPushButton('Close'); button.clicked.connect(dialog.accept); layout.addWidget(button); dialog.exec_()
+
+    def show_about(self):
+        dialog=QDialog(self); dialog.setWindowTitle('About Audio Studio'); layout=QVBoxLayout(dialog)
+        logo=QLabel(); logo.setAlignment(Qt.AlignCenter); logo.setPixmap(QPixmap(asset('audio_studio.png')).scaled(150,150,Qt.KeepAspectRatio,Qt.SmoothTransformation)); layout.addWidget(logo)
+        info=QLabel(f'<h2>Audio Studio v{VERSION}</h2><p>Music Player · Audio CD Ripper · Metadata Editor</p><p>Copyright © 2026 jupeso70<br>GPL-3.0-only</p><p><a href="{PROJECT_URL}">GitHub Repository</a></p>'); info.setAlignment(Qt.AlignCenter); info.setOpenExternalLinks(True); layout.addWidget(info)
+        button=QPushButton('Close'); button.clicked.connect(dialog.accept); layout.addWidget(button); dialog.exec_()
+
+    def reset_settings(self):
+        if self.rip_future or self.loader:
+            QMessageBox.information(self,'Restore default settings','Wait until ripping or library loading has finished.'); return
+        if QMessageBox.question(self,'Restore default settings','Reset volume, shuffle, repeat, folders and window layout? Your playlist and CD metadata will be preserved.',QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes: return
+        self.volume.setValue(75); self.shuffle_button.setChecked(False)
+        self.repeat='OFF'; self.repeat_button.setText('Repeat: OFF'); self.settings.setValue('repeat','OFF'); self.settings.setValue('shuffle',False)
+        self.music_folder=str(Path.home()/'Music'); self.output.setText(self.music_folder)
+        self.showNormal(); self.resize(1050,800)
+        for table, widths in ((self.list,(75,230,150,80,75,90,190,65)),(self.cd_list,(45,350,90,100))):
+            for column,width in enumerate(widths): table.setColumnWidth(column,width)
+        self.settings.setValue('geometry',self.saveGeometry()); self.settings.setValue('playlist_header',self.list.header().saveState()); self.settings.setValue('cd_header',self.cd_list.header().saveState()); self.save_session()
+
     def restore_session(self):
         if self.closing:return
         paths, selected, offset=decode_session(self.settings.value('session','',type=str))

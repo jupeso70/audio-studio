@@ -1,3 +1,8 @@
+## v0.8.0
+- Add Settings and Help menus, offline user guide and license, and About dialog.
+- Add confirmed settings reset preserving playlist and CD metadata.
+- Rewrite README and include three release preview screenshots.
+
 ## v0.7.0
 - Multi-format and multi-file metadata editing.
 - MusicBrainz album and cover search for local files.
