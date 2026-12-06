@@ -1,3 +1,23 @@
+## v0.5.2.1
+- Own the Qt drag lifecycle to prevent automatic source-row deletion after manual reordering.
+- Guard playback highlighting against missing rows.
+
+## v0.5.2
+- Add column sorting, manual row movement and insertion order restoration.
+- Preserve playing track identity during reordering.
+- Show total and filtered duration as HH:MM:SS and cell tooltips.
+
+## v0.5.1
+- Remove redundant New playlist button.
+- Load multiple playlists with Replace or Append.
+- Add live search and Album/Year columns.
+- Preserve existing unique-path playlist behavior.
+
+## v0.5.0
+- Add New, Load and Save playlist controls.
+- Support local M3U/M3U8 playlists, relative paths and missing-file reporting.
+- Reuse background library loading.
+
 ## v0.4.2
 - Compact metadata and ripping controls.
 - Clear selected/all playlist entries, extended selection and Delete shortcut.

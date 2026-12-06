@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 import sys, os
 from play_order import PlayOrder
+from playlist_manager import save_playlist, load_playlists, matches_filter, sort_key, move_rows, total_duration
 from time import monotonic
 from threading import Event
 from queue import Queue, Empty
@@ -16,7 +17,7 @@ import miniaudio
 from cd_reader import CD, Track, drives, stream_track
 from mutagen import File
 from PyQt5.QtCore import Qt, QTimer, pyqtSignal, QSettings, QThread
-from PyQt5.QtGui import QPixmap, QColor, QBrush, QKeySequence
+from PyQt5.QtGui import QPixmap, QColor, QBrush, QKeySequence, QDrag
 from PyQt5.QtWidgets import (QApplication,QWidget,QVBoxLayout,QHBoxLayout,QTabWidget,QPushButton,QListWidget,QLabel,QSlider,QFileDialog,QMessageBox,QComboBox,QInputDialog,QCheckBox,QProgressBar,QLineEdit,QAbstractItemView,QTreeWidget,QTreeWidgetItem,QGridLayout,QStyle,QStyleOptionSlider,QProgressDialog,QShortcut)
 
 FORMATS={'.mp3','.wav','.flac','.ogg'}
@@ -72,10 +73,33 @@ def duration_text(seconds):
     return f'{seconds//60:02}:{seconds%60:02}'
 
 class Playlist(QTreeWidget):
+    reorder = pyqtSignal(object)
+    def startDrag(self, supportedActions):
+        # Own the drag lifecycle: Qt must not delete source rows after our reorder.
+        if not self.dragEnabled(): return
+        indexes=self.selectedIndexes()
+        if not indexes: return
+        mime=self.model().mimeData(indexes)
+        if mime is None: return
+        drag=QDrag(self); drag.setMimeData(mime)
+        drag.exec_(Qt.MoveAction, Qt.MoveAction)
+
+    def dropEvent(self,event):
+        if event.source() is not self or not self.dragEnabled():
+            event.ignore(); return
+        rows=[self.indexOfTopLevelItem(i) for i in self.selectedItems()]
+        item=self.itemAt(event.pos())
+        target=self.indexOfTopLevelItem(item) if item else self.topLevelItemCount()
+        if item and event.pos().y() >= self.visualItemRect(item).center().y():target+=1
+        self.reorder.emit(move_rows(self.topLevelItemCount(),rows,target))
+        event.setDropAction(Qt.MoveAction); event.accept()
+
     def __init__(self):
         super().__init__(); self.setRootIsDecorated(False)
-        self.setHeaderLabels(['Track no','Title','Artist','Duration','Format','Bitrate'])
-        for i,w in enumerate((85,300,180,90,90)):self.setColumnWidth(i,w)
+        self.setDragDropMode(QAbstractItemView.InternalMove); self.setDefaultDropAction(Qt.MoveAction); self.setDragEnabled(True); self.setAcceptDrops(True)
+        self.header().setSectionsClickable(True); self.header().setSortIndicatorShown(False)
+        self.setHeaderLabels(['Track no','Title','Artist','Duration','Format','Bitrate','Album','Year'])
+        for i,w in enumerate((75,230,150,80,75,90,190,65)):self.setColumnWidth(i,w)
     def currentRow(self):return self.indexOfTopLevelItem(self.currentItem())
     def setCurrentRow(self,i):self.setCurrentItem(self.topLevelItem(i))
     def item(self,i):return self.topLevelItem(i)
@@ -113,8 +137,8 @@ class Player(QWidget):
     rip_progress=pyqtSignal(object,str,int,int,str,int)
     def __init__(self):
         super().__init__(); self.paths=[]; self.index=-1; self.device=None; self.stream=None; self.frames=0; self.duration=0; self.ended=False; self.error=None; self.paused=False; self.gain=.75
-        self.loader=None; self.load_dialog=None; self.load_buttons=[]
-        self.setWindowTitle('Audio Studio v0.4.2'); self.resize(1050,800)
+        self.loader=None; self.load_dialog=None; self.load_buttons=[]; self.serial=0; self.sort_column=-1; self.sort_reverse=False
+        self.setWindowTitle('Audio Studio v0.5.2.1'); self.resize(1050,800)
         self.settings=QSettings('jupeso70','AudioStudio'); geometry=self.settings.value('geometry')
         if geometry is not None:self.restoreGeometry(geometry)
         self.order=PlayOrder(); self.shuffle=self.settings.value("shuffle",False,type=bool); self.repeat=self.settings.value("repeat","OFF")
@@ -124,10 +148,16 @@ class Player(QWidget):
         self.cover=QLabel(); self.cover.setFixedSize(140,140); self.cover.setAlignment(Qt.AlignCenter); self.cover.setText('No cover')
         self.info=QLabel('Add music to begin'); self.info.setWordWrap(True); top=QHBoxLayout(); top.addWidget(self.cover); info_box=QVBoxLayout(); info_box.addWidget(self.info); top.addLayout(info_box,1); layout.addLayout(top)
         self.list=Playlist(); self.list.setSelectionMode(QAbstractItemView.ExtendedSelection); self.list.itemDoubleClicked.connect(lambda *_:self.play(self.list.currentRow()))
+        self.list.reorder.connect(self.reorder_playlist); self.list.header().sectionClicked.connect(self.sort_playlist)
         self.playlist_summary=QLabel("0 tracks · 00:00")
         row=QHBoxLayout(); layout.addLayout(row)
         for name,fn in [('Edit Metadata...',lambda:self.edit_metadata(False)),('Add files',self.add_files),('Add folder',self.add_folder),('Clear selected',self.clear_selected),('Clear all',self.clear)]:
             b=QPushButton(name); b.clicked.connect(fn); row.addWidget(b); self.load_buttons.append(b)
+        row=QHBoxLayout(); layout.addLayout(row)
+        for name,fn in [('Load playlist',self.open_playlist),('Save playlist',self.write_playlist)]:
+            b=QPushButton(name); b.clicked.connect(fn); row.addWidget(b); self.load_buttons.append(b)
+        restore=QPushButton('Restore order'); restore.clicked.connect(self.restore_order); row.addWidget(restore); self.load_buttons.append(restore)
+        self.search=QLineEdit(); self.search.setPlaceholderText('Search title, artist, album or year...'); self.search.setClearButtonEnabled(True); row.addWidget(self.search,2); self.search.textChanged.connect(self.update_playlist_summary)
         self.delete_shortcut=QShortcut(QKeySequence(Qt.Key_Delete),self.list); self.delete_shortcut.setContext(Qt.WidgetWithChildrenShortcut); self.delete_shortcut.activated.connect(self.clear_selected)
         layout.addWidget(self.list); layout.addWidget(self.playlist_summary)
         self.seek=ClickableSlider(Qt.Horizontal); self.seek.setRange(0,0); self.seek.sliderReleased.connect(self.seek_to); self.seek.clicked.connect(self.seek_to); layout.addWidget(self.seek)
@@ -203,7 +233,7 @@ class Player(QWidget):
     def playlist_row(self,p):
         if isinstance(p,Track):
             m=self.metadata.get(p,{})
-            return [str(p.number).zfill(2),self.track_name(p),m.get('artist') or '',duration_text(p.duration),'Audio CD','1411 kbps'],p.duration
+            return [str(p.number).zfill(2),self.track_name(p),m.get('artist') or '',duration_text(p.duration),'Audio CD','1411 kbps',m.get('album') or '',(m.get('date') or '')[:4]],p.duration
         tags={}; seconds=None; bitrate=None; mode=""
         try:
             audio=File(p,easy=True)
@@ -217,24 +247,70 @@ class Player(QWidget):
             try:
                 from mutagen.wave import WAVE
                 w=WAVE(p); bitrate=w.info.sample_rate*w.info.bits_per_sample*w.info.channels
-                tags={k:[str(w.tags.get(v,''))] for k,v in [('title','TIT2'),('artist','TPE1'),('tracknumber','TRCK')] } if w.tags else {}
+                tags={k:[str(w.tags.get(v,''))] for k,v in [('title','TIT2'),('artist','TPE1'),('tracknumber','TRCK'),('album','TALB'),('date','TDRC')] } if w.tags else {}
             except Exception:pass
         def tag(key,default=''):
             values=tags.get(key); return str(values[0]) if values else default
         number=tag('tracknumber').split('/')[0]
         if number.isdigit():number=number.zfill(2)
-        return [number or '—',tag('title',p.stem),tag('artist'),duration_text(seconds) if seconds is not None else '—',p.suffix[1:].upper(),f"{round(bitrate/1000)} kbps{mode}" if bitrate else "—"],seconds
+        return [number or '—',tag('title',p.stem),tag('artist'),duration_text(seconds) if seconds is not None else '—',p.suffix[1:].upper(),f"{round(bitrate/1000)} kbps{mode}" if bitrate else "—",tag('album'),tag('date')[:4]],seconds
     def append_playlist(self,p):
-        values,seconds=self.playlist_row(p); item=QTreeWidgetItem(values); item.setData(0,Qt.UserRole,seconds); self.list.addTopLevelItem(item)
+        values,seconds=self.playlist_row(p); self.add_playlist_item(values,seconds)
+    def add_playlist_item(self,values,seconds):
+        item=QTreeWidgetItem(values); item.setData(0,Qt.UserRole,seconds)
+        item.setData(0,Qt.UserRole+1,self.serial); self.serial+=1
+        item.setFlags(item.flags() & ~Qt.ItemIsDropEnabled)
+        self.list.addTopLevelItem(item)
+        self.list.header().setSortIndicatorShown(False); self.sort_column=-1
+    def sort_playlist(self,column):
+        if self.loader:return
+        self.sort_reverse=not self.sort_reverse if self.sort_column==column else False
+        self.sort_column=column
+        rows=sorted(range(len(self.paths)),key=lambda i:sort_key(self.list.item(i).text(column),column,self.list.item(i).data(0,Qt.UserRole)),reverse=self.sort_reverse)
+        self.reorder_playlist(rows,True)
+        self.list.header().setSortIndicator(column,Qt.DescendingOrder if self.sort_reverse else Qt.AscendingOrder)
+        self.list.header().setSortIndicatorShown(True)
+    def restore_order(self):
+        self.reorder_playlist(sorted(range(len(self.paths)),key=lambda i:self.list.item(i).data(0,Qt.UserRole+1)))
+    def reorder_playlist(self,rows,sorting=False):
+        if self.loader or (not sorting and self.search.text().strip() and self.sender() is self.list):return
+        if sorted(rows)!=list(range(len(self.paths))):return
+        current=self.list.currentRow(); selected={self.list.indexOfTopLevelItem(i) for i in self.list.selectedItems()}
+        self.list.blockSignals(True); self.list.setUpdatesEnabled(False)
+        try:
+            items=[self.list.takeTopLevelItem(0) for _ in rows]
+            self.paths[:]=[self.paths[i] for i in rows]
+            self.index=rows.index(self.index) if self.index in rows else -1
+            self.list.addTopLevelItems([items[i] for i in rows])
+            if current in rows:self.list.setCurrentRow(rows.index(current))
+            for i,old in enumerate(rows):self.list.item(i).setSelected(old in selected)
+        finally:self.list.blockSignals(False); self.list.setUpdatesEnabled(True)
+        if not sorting:self.sort_column=-1; self.list.header().setSortIndicatorShown(False)
+        self.update_playlist_summary(); self.highlight_playing(); self.preview_selection()
     def update_playlist_summary(self):
         durations=[self.list.item(i).data(0,Qt.UserRole) for i in range(len(self.paths))]
+        query=self.search.text()
+        visible=0; visible_duration=0
+        self.list.setDragEnabled(not self.loader and not query.strip())
+        for i in range(len(self.paths)):
+            item=self.list.item(i); match=matches_filter([item.text(c) for c in (1,2,6,7)],query)
+            if not match:item.setSelected(False)
+            item.setHidden(not match); visible+=int(match)
+            if match:visible_duration+=durations[i] or 0
+            for c in range(8):item.setToolTip(c,item.text(c))
+        current=self.list.currentItem()
+        if query.strip() and (current is None or current.isHidden()):
+            first=next((self.list.item(i) for i in range(len(self.paths)) if not self.list.item(i).isHidden() and not self.list.item(i).isDisabled()),None)
+            if first is not None:self.list.setCurrentItem(first)
         unknown=sum(d is None for d in durations)
-        self.playlist_summary.setText(f'{len(durations)} tracks · {duration_text(sum(d or 0 for d in durations))}'+(f' (+ {unknown} unknown)' if unknown else ''))
+        self.playlist_summary.setText((f'Showing {visible} / ' if query.strip() else '')+f'{len(durations)} tracks · {total_duration(sum(d or 0 for d in durations))}'+(f' (+ {unknown} unknown)' if unknown else '')+(f' · Matches: {total_duration(visible_duration)}' if query.strip() else ''))
     def highlight_playing(self):
         for i in range(len(self.paths)):
-            item=self.list.item(i); active=i==self.index and self.device is not None
+            item=self.list.item(i)
+            if item is None: continue
+            active=i==self.index and self.device is not None
             number=item.text(0).removeprefix('▶ '); item.setText(0,('▶ ' if active else '')+number)
-            for c in range(6):
+            for c in range(8):
                 item.setBackground(c,QBrush(QColor('#d5efda')) if active else QBrush())
                 item.setForeground(c,QBrush(QColor('#164d24')) if active else QBrush(QColor('#888888')) if self.cd_busy(self.paths[i]) else QBrush())
             item.setDisabled(self.cd_busy(self.paths[i]))
@@ -381,7 +457,7 @@ class Player(QWidget):
         self.load_dialog.setAutoClose(False); self.load_dialog.setAutoReset(False)
         self.load_dialog.canceled.connect(self.loader.cancel.set)
         for b in self.load_buttons:b.setEnabled(False)
-        self.load_dialog.show(); self.loader.start()
+        self.list.setDragEnabled(False); self.load_dialog.show(); self.loader.start()
     def poll_library(self):
         if not self.loader:return
         for _ in range(2):
@@ -392,7 +468,7 @@ class Player(QWidget):
             self.list.setUpdatesEnabled(False); self.list.blockSignals(True)
             try:
                 for p,values,seconds in batch:
-                    self.paths.append(p); item=QTreeWidgetItem(values); item.setData(0,Qt.UserRole,seconds); self.list.addTopLevelItem(item)
+                    self.paths.append(p); self.add_playlist_item(values,seconds)
             finally:self.list.blockSignals(False); self.list.setUpdatesEnabled(True)
             if self.list.currentRow()<0 and self.paths:self.list.setCurrentRow(0)
             elapsed=monotonic()-started
@@ -408,12 +484,42 @@ class Player(QWidget):
     def add_folder(self):
         p=QFileDialog.getExistingDirectory(self,'Select music folder')
         if p:self.add([],Path(p))
+    def open_playlist(self):
+        if self.loader:return
+        filenames,_=QFileDialog.getOpenFileNames(self,'Load playlists','','Playlists (*.m3u8 *.m3u)')
+        if not filenames:return
+        try:paths,skipped=load_playlists(filenames)
+        except (OSError,ValueError) as e:
+            QMessageBox.warning(self,'Load playlist',str(e)); return
+        if skipped:
+            QMessageBox.warning(self,'Load playlist',f'{len(skipped)} missing or unsupported entries will be skipped.\n'+'\n'.join(skipped[:10]))
+        if not paths:return
+        if self.paths:
+            dialog=QMessageBox(self); dialog.setWindowTitle('Load playlist'); dialog.setText('Replace the current playlist or append the selected playlists?')
+            replace=dialog.addButton('Replace playlist',QMessageBox.DestructiveRole)
+            append=dialog.addButton('Append to playlist',QMessageBox.AcceptRole)
+            cancel=dialog.addButton(QMessageBox.Cancel); dialog.setDefaultButton(append); dialog.setEscapeButton(cancel); dialog.exec_()
+            if dialog.clickedButton()==replace:self.clear()
+            elif dialog.clickedButton()!=append:return
+        self.add(paths)
+    def write_playlist(self):
+        if self.loader:return
+        paths=[p for p in self.paths if not isinstance(p,Track)]
+        if len(paths)!=len(self.paths):
+            QMessageBox.information(self,'Save playlist','Audio CD tracks will not be saved. Only local audio files are supported.')
+        filename,_=QFileDialog.getSaveFileName(self,'Save playlist','','M3U8 playlist (*.m3u8)')
+        if not filename:return
+        if not filename.lower().endswith('.m3u8'):
+            filename+='.m3u8'
+            if Path(filename).exists() and QMessageBox.question(self,'Overwrite playlist','Replace the existing playlist?',QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:return
+        try:save_playlist(filename,paths)
+        except (OSError,ValueError) as e:QMessageBox.warning(self,'Save playlist',str(e))
     def clear(self):
         if self.loader:return
         self.stop(); self.paths.clear(); self.order.reset(); self.list.clear(); self.update_playlist_summary(); self.index=-1; self.info.setText('Add music to begin'); self.cover.clear(); self.cover.setText('No cover'); self.duration=0; self.seek.setRange(0,0)
     def clear_selected(self):
         if self.loader:return
-        rows=sorted({self.list.indexOfTopLevelItem(item) for item in self.list.selectedItems()}-{-1})
+        rows=sorted({self.list.indexOfTopLevelItem(item) for item in self.list.selectedItems() if not item.isHidden()}-{-1})
         if not rows:return
         removed=set(rows); old_index=self.index
         if old_index in removed:
@@ -437,7 +543,7 @@ class Player(QWidget):
         self.close_device(); self.frames=0; self.ended=False; self.paused=False; self.seek.setValue(0); self.preview_selection()
     def start_selected(self):
         i=self.list.currentRow()
-        if i>=0:self.play(i)
+        if i>=0 and not self.list.item(i).isHidden():self.play(i)
     def preview_selection(self,*args):
         # While playing, keep the actual playing track in the Now Playing panel.
         i=self.index if self.device is not None else self.list.currentRow()
@@ -549,11 +655,11 @@ class Player(QWidget):
                     self.cd_list.item(i).setText(f'{t.number:02d}. {self.track_name(t)}   {sec//60:02}:{sec%60:02}')
                 for i,t in enumerate(self.paths):
                     if isinstance(t,Track) and t in self.cd_tracks:
-                        self.list.item(i).setText(1,self.track_name(t)); self.list.item(i).setText(2,m.get("artist") or "")
+                        self.list.item(i).setText(1,self.track_name(t)); self.list.item(i).setText(2,m.get("artist") or ""); self.list.item(i).setText(6,m.get("album") or ""); self.list.item(i).setText(7,(m.get("date") or "")[:4])
                 self.cd_status.setText(f"{m['artist']} – {m['album']}")
                 self.cd_album.setText(f"{m['album']}\n{m['artist']} · {m['date'][:4]}\n{len(self.cd_tracks)} tracks"); self.cover_status.setText('Searching for cover art...'); self.cd_cover.clear(); self.cd_cover.setText('Searching...')
                 self.cover_pending=(m['id'],self.executor.submit(cover,m))
-                self.preview_selection()
+                self.update_playlist_summary(); self.preview_selection()
             except Exception as e:self.cd_status.setText(f'Metadata lookup failed: {e}'); self.cover_status.setText('Metadata lookup failed')
         if self.cover_pending and self.cover_pending[1].done():
             key,future=self.cover_pending; self.cover_pending=None
@@ -563,7 +669,7 @@ class Player(QWidget):
                 if self.art[key] and pix.loadFromData(self.art[key]):
                     self.cd_cover.setPixmap(pix.scaled(160,160,Qt.KeepAspectRatio,Qt.SmoothTransformation)); self.cover_status.setText('Cover art found · Cover Art Archive')
                 else:self.cd_cover.setText('No cover art'); self.cover_status.setText('Cover art not found')
-                self.preview_selection()
+                self.update_playlist_summary(); self.preview_selection()
             except Exception as e:self.cd_status.setText(f'Cover lookup failed: {e}'); self.cd_cover.setText('No cover art'); self.cover_status.setText('Cover lookup failed')
     def apply_cd_edit(self,m,data):
         for i,t in enumerate(self.cd_tracks):
@@ -571,11 +677,11 @@ class Player(QWidget):
         self.art[m['id']]=data
         for i,t in enumerate(self.paths):
             if isinstance(t,Track) and t in self.cd_tracks:
-                self.list.item(i).setText(1,self.track_name(t)); self.list.item(i).setText(2,m.get('artist',''))
+                self.list.item(i).setText(1,self.track_name(t)); self.list.item(i).setText(2,m.get('artist','')); self.list.item(i).setText(6,m.get('album','')); self.list.item(i).setText(7,(m.get('date') or '')[:4])
         self.cd_album.setText(f"{m.get('album','')}\n{m.get('artist','')} · {m.get('date','')}\n{len(self.cd_tracks)} tracks")
         self.cd_status.setText(f"{m.get('artist','')} – {m.get('album','')}"); self.cd_cover.clear(); self.cd_cover.setText('No cover art'); pix=QPixmap()
         if data and pix.loadFromData(data):self.cd_cover.setPixmap(pix.scaled(160,160,Qt.KeepAspectRatio,Qt.SmoothTransformation))
-        self.cover_status.setText('Custom cover art' if data else 'Cover art not found'); self.preview_selection()
+        self.cover_status.setText('Custom cover art' if data else 'Cover art not found'); self.update_playlist_summary(); self.preview_selection()
     def edit_metadata(self,cd_mode):
         i=self.list.currentRow(); p=self.paths[i] if 0<=i<len(self.paths) else None
         if cd_mode or isinstance(p,Track):
@@ -594,7 +700,7 @@ class Player(QWidget):
                     self.cd_album.setText(f'{len(tracks)} audio tracks')
                     for j,t in enumerate(tracks):self.cd_list.item(j).setText(f'{t.number:02d}. {t.name}   {duration_text(t.duration)}')
                     for j,t in enumerate(self.paths):
-                        if isinstance(t,Track):self.list.item(j).setText(1,t.name); self.list.item(j).setText(2,'')
+                        if isinstance(t,Track):self.list.item(j).setText(1,t.name); self.list.item(j).setText(2,''); self.list.item(j).setText(6,''); self.list.item(j).setText(7,'')
                     self.lookup_cd()
             except Exception as e:QMessageBox.warning(self,'Metadata',str(e))
             finally:self.choosing_release=False; self.next_scan=monotonic()+2; self.update_rip_buttons()
@@ -627,7 +733,7 @@ class Player(QWidget):
                     if x in self.paths:
                         item=self.list.item(self.paths.index(x)); values,_=self.playlist_row(x)
                         for c,v in enumerate(values):item.setText(c,v)
-                self.highlight_playing(); self.preview_selection()
+                self.highlight_playing(); self.update_playlist_summary(); self.preview_selection()
             except Exception as e:QMessageBox.warning(self,'Metadata',str(e))
         else:QMessageBox.information(self,'Metadata','Select an audio CD or MP3 track.')
     def tick(self):

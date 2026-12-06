@@ -1,4 +1,4 @@
-# Audio Studio v0.4.2
+# Audio Studio v0.5.2.1
 
 Experimental Windows desktop music player using PyQt5 and miniaudio. Supports MP3, WAV, FLAC and OGG Vorbis files, a playlist, playback controls, volume, seeking and basic metadata (embedded MP3/FLAC artwork). Audio CD playback and MP3, FLAC and WAV ripping are supported.
 
@@ -67,3 +67,9 @@ Install updated requirements (`python -m pip install -r requirements.txt`). Sele
 
 ## v0.4.2 – Playlist and UI
 Use Ctrl or Shift to select multiple tracks. Clear selected or Delete removes playlist entries only; Clear all empties the playlist. Removing the active track stops playback. Other tracks continue playing.
+
+## Playlist management (v0.5.1)
+Clear all empties the list. Load playlist accepts multiple local M3U/M3U8 files and offers Replace or Append. Duplicate paths are skipped, as in previous versions. Search filters visible rows by title, artist, album or year; playback and saving still use the full playlist. Save playlist writes UTF-8 M3U8 with relative paths where possible. CD tracks are excluded; missing or unsupported entries are reported and skipped. Loading uses the existing cancellable library loader; cancellation retains the tracks already loaded.
+
+## Sorting and manual order (v0.5.2)
+Click a column header to sort, click again to reverse. Drag selected rows to reorder when search is empty and loading is finished. Restore order returns to insertion order. Saving uses the current full order. The summary shows total and matching duration in hours, minutes and seconds. Hover over cells to see full text.

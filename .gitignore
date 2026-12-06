@@ -1,11 +1,6 @@
 __pycache__/
 *.pyc
 .venv/
-venv/
-.env
 build/
 dist/
-*.exe
-*.zip
-.pytest_cache/
 *.spec
