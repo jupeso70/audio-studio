@@ -24,7 +24,7 @@ from PyQt5.QtWidgets import (QApplication,QWidget,QVBoxLayout,QHBoxLayout,QTabWi
 
 FORMATS={'.mp3','.wav','.flac','.ogg'}
 RATE=44100
-VERSION="0.8.0"
+VERSION="0.8.1"
 PROJECT_URL="https://github.com/jupeso70/audio-studio"
 class ClickableSlider(QSlider):
     clicked = pyqtSignal()
@@ -444,9 +444,9 @@ class Player(QWidget):
         self.rip_read+=read; self.rip_total=total; self.rip_states[t]=state
         i=self.cd_tracks.index(t); item=self.cd_list.item(i)
         labels={"ripping":"Ripping...","completed":"✓ Completed","skipped":"Skipped","failed":"Failed","cancelled":"Cancelled"}
-        colors={"ripping":"#d5efda","completed":"#e8f5e9","failed":"#f8d7da","skipped":"#eeeeee","cancelled":"#fff0cc"}
+        colors={"ripping":"#EFD2AD","completed":"#D4EDDA","failed":"#f8d7da","skipped":"#eeeeee","cancelled":"#fff0cc"}
         item.setText(self.rip_base[i]+"  ["+labels[state]+"]")
-        item.setBackground(QColor(colors[state])); item.setForeground(QColor("#a00000" if state=="failed" else "#164d24" if state in ("ripping","completed") else "#333333"))
+        item.setBackground(QColor(colors[state])); item.setForeground(QColor("#a00000" if state=="failed" else "#795020" if state=="ripping" else "#164d24" if state=="completed" else "#333333"))
         if state=="ripping" and previous_state!="ripping" and self.follow_rip.isChecked():
             self.cd_list.scrollToItem(item,QAbstractItemView.PositionAtCenter)
         self.rip_label.setText(f'{labels[state]} — Track {t.number:02d}: {title} ({self.rip_jobs.index(t)+1}/{len(self.rip_jobs)})')

@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 from PyQt5.QtCore import Qt, QPointF, QObject, QEvent, QTimer
 from PyQt5.QtGui import QPixmap, QIcon, QPainter, QColor, QPen, QPolygonF
-from PyQt5.QtWidgets import QLabel, QSizePolicy, QDialog, QInputDialog, QApplication
+from PyQt5.QtWidgets import QLabel, QSizePolicy, QDialog, QInputDialog, QApplication, QMessageBox, QTabWidget, QFileDialog
 
 
 def asset(name):
@@ -56,7 +56,7 @@ QProgressBar { background: #d0dce9; border: 1px solid #a6bbd5; border-radius: 4p
 QProgressBar::chunk { background: #3979b9; border-radius: 3px; }
 QSlider::groove:horizontal { height: 5px; background: #c2d3e6; border-radius: 2px; }
 QSlider::handle:horizontal { background: #3979b9; width: 13px; margin: -5px 0; border-radius: 4px; }
-QLabel#cover { background: #f5f8fc; border: 1px solid #a6bbd5; border-radius: 4px; }
+QLabel#cover { background: #F0F5FB; border: 1px solid #a6bbd5; border-radius: 4px; }
 QLabel#banner { background: transparent; }
 QToolTip { background: #f5f8fc; color: #23466f; border: 1px solid #a6bbd5; }
 '''
@@ -125,11 +125,47 @@ QDialog#metadataEditor QScrollBar::add-page:vertical { background: none; }
 QDialog#metadataEditor QScrollBar::sub-page:vertical { background: none; }
 """
 
+STYLE += """
+QWidget#ripperPage QLabel#cover { background: #F3DFC7; border-color: #D5B795; }
+QDialog#metadataEditor QLabel#cover { background: #D5E8D0; border-color: #A5C29D; }
+"""
+
+
+def dialog_colors(dialog):
+    # Prefer the owning editor/page, then the active main-window tab.
+    parent = dialog.parentWidget()
+    while parent is not None:
+        name = parent.objectName()
+        if name == 'metadataEditor':
+            return ('#EAF5E8', '#D6E9D3', '#A8C6A3', '#C4DFC0', '#F2F8F0')
+        if name == 'ripperPage' or (name == 'mainWindow' and
+                (dialog.windowTitle().startswith('Ripping') or
+                 (getattr(parent, 'tabs', None) is not None and parent.tabs.currentWidget().objectName() == 'ripperPage'))):
+            return ('#FFF3E5', '#F5DFC6', '#D7B895', '#EFD0AC', '#FFF8F0')
+        parent = parent.parentWidget()
+    return ('#E8F0FA', '#D4E4F5', '#A6BBD5', '#C1D9F1', '#F0F5FB')
+
+
+def style_popup(dialog):
+    if dialog.objectName() == 'metadataEditor' or isinstance(dialog, QFileDialog):
+        return
+    bg, button, border, hover, field = dialog_colors(dialog)
+    dialog.setStyleSheet(f"""
+        QDialog, QMessageBox {{ background: {bg}; }}
+        QPushButton {{ background: {button}; border-color: {border}; }}
+        QPushButton:hover {{ background: {hover}; }}
+        QPushButton:disabled {{ background: {bg}; color: #899487; }}
+        QLineEdit, QComboBox, QListWidget, QTextBrowser {{ background: {field}; border-color: {border}; }}
+    """)
+
+
 class DialogTitleFilter(QObject):
     def eventFilter(self, obj, event):
         if isinstance(obj, QDialog) and event.type() in (QEvent.Show, QEvent.WindowActivate, QEvent.WinIdChange):
-            if event.type() == QEvent.Show and isinstance(obj, QInputDialog):
-                obj.setMinimumWidth(max(360, obj.minimumWidth()))
+            if event.type() == QEvent.Show:
+                style_popup(obj)
+                if isinstance(obj, QInputDialog):
+                    obj.setMinimumWidth(max(360, obj.minimumWidth()))
             # Show is delivered before the native window is fully mapped.
             # Reapply after mapping and activation, including modal static dialogs.
             QTimer.singleShot(0, self.refresh_visible)

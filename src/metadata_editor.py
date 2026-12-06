@@ -13,7 +13,7 @@ class MetadataEditor(QDialog):
         super().__init__(parent); self.setWindowTitle('Edit Metadata'); self.resize(760,700); self.setObjectName('metadataEditor')
         self.tracks=tracks; self.search_tracks=tracks or search_tracks; self.reload_requested=False; self.search_future=None; self.art=art or b''; self.original=self.art; self.future=None; self.pool=ThreadPoolExecutor(max_workers=1)
         root=QVBoxLayout(self); top=QHBoxLayout(); root.addLayout(top); left=QVBoxLayout(); top.addLayout(left)
-        self.preview=QLabel(); self.preview.setFixedSize(160,160); self.preview.setAlignment(Qt.AlignCenter); left.addWidget(self.preview)
+        self.preview=QLabel(); self.preview.setObjectName("cover"); self.preview.setFixedSize(160,160); self.preview.setAlignment(Qt.AlignCenter); left.addWidget(self.preview)
         for name,fn in [('Load image...',self.load_file),('Load from URL...',self.load_url),('Paste image',self.paste_image),('Remove cover',lambda:self.set_art(b'')),('Restore cover',lambda:self.set_art(self.original))]:
             b=QPushButton(name); b.clicked.connect(fn); left.addWidget(b)
         right=QVBoxLayout(); top.addLayout(right,1); form=QFormLayout(); right.addLayout(form); self.fields={}

@@ -1,4 +1,4 @@
-# Audio Studio v0.8.0
+# Audio Studio v0.8.1
 
 Audio Studio is a Windows desktop music player, audio CD ripper and metadata editor built with Python, PyQt5 and miniaudio.
 

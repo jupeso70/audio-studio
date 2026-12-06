@@ -1,3 +1,7 @@
+## v0.8.1
+- Match empty cover panels and application dialogs to their page themes.
+- Distinguish active ripping (orange) from completed tracks (green).
+
 ## v0.8.0
 - Add Settings and Help menus, offline user guide and license, and About dialog.
 - Add confirmed settings reset preserving playlist and CD metadata.
