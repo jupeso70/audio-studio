@@ -1,3 +1,12 @@
+## v0.5.3.1
+- Add format preferences for duplicate removal, preserving the playing track.
+- Hide zero unknown-duration counts.
+- Preserve supplied pics assets.
+
+## v0.5.3
+- Add playlist statistics and confirmed metadata-based duplicate removal.
+- Fix loading dialog size and elide long titles with tooltips.
+
 ## v0.5.2.1
 - Own the Qt drag lifecycle to prevent automatic source-row deletion after manual reordering.
 - Guard playback highlighting against missing rows.

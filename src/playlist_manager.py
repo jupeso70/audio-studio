@@ -86,3 +86,54 @@ def move_rows(count, selected, target):
 def total_duration(seconds):
     seconds = max(0, int(seconds))
     return f'{seconds//3600:02}:{seconds//60%60:02}:{seconds%60:02}'
+
+
+DUPLICATE_PREFERENCES = {
+    'Keep first occurrence': (),
+    'Prefer FLAC': ('FLAC',),
+    'Prefer WAV': ('WAV',),
+    'Prefer MP3': ('MP3',),
+    'Prefer lossless (FLAC / WAV)': ('FLAC', 'WAV'),
+}
+
+
+def duplicate_rows(entries, playing=-1, preference=()):
+    """Metadata matches, optionally with a fifth field for audio format.
+    Playing row wins; otherwise keep first preferred format, or first row.
+    """
+    groups, formats = {}, {}
+    for i, entry in enumerate(entries):
+        title, artist, album, duration = entry[:4]
+        formats[i] = entry[4].upper() if len(entry) > 4 else ''
+        if not all(str(v).strip() for v in (title, artist, album)) or duration is None or duration <= 0:
+            continue
+        key = tuple(str(v).strip().casefold() for v in (title, artist, album)) + (round(duration),)
+        groups.setdefault(key, []).append(i)
+    removed = []
+    for rows in groups.values():
+        keep = playing if playing in rows else next((i for i in rows if formats[i] in preference), rows[0])
+        removed.extend(i for i in rows if i != keep)
+    return sorted(removed)
+
+
+def playlist_statistics(entries):
+    """Entries are (artist, album, format, duration)."""
+    from collections import Counter
+    entries = list(entries)
+    artists = {a.strip().casefold() for a, _, _, _ in entries if a.strip()}
+    albums = {(a.strip().casefold(), b.strip().casefold()) for a, b, _, _ in entries if b.strip()}
+    return dict(tracks=len(entries), artists=len(artists), albums=len(albums),
+                formats=dict(Counter(f for _, _, f, _ in entries)),
+                duration=sum(d or 0 for _, _, _, d in entries),
+                unknown=sum(d is None for _, _, _, d in entries))
+
+
+def describe_statistics(title, entries):
+    s = playlist_statistics(entries)
+    formats = ', '.join(f'{k}: {v}' for k, v in sorted(s['formats'].items())) or 'None'
+    lines = [title, f"Tracks: {s['tracks']}", f"Artists: {s['artists']}",
+             f"Albums: {s['albums']}", f"Duration: {total_duration(s['duration'])}"]
+    if s['unknown']:
+        lines.append(f"Unknown durations: {s['unknown']}")
+    lines.append(f'Formats: {formats}')
+    return '\n'.join(lines)

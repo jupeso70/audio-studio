@@ -1,4 +1,4 @@
-# Audio Studio v0.5.2.1
+# Audio Studio v0.5.3.1
 
 Experimental Windows desktop music player using PyQt5 and miniaudio. Supports MP3, WAV, FLAC and OGG Vorbis files, a playlist, playback controls, volume, seeking and basic metadata (embedded MP3/FLAC artwork). Audio CD playback and MP3, FLAC and WAV ripping are supported.
 
@@ -73,3 +73,9 @@ Clear all empties the list. Load playlist accepts multiple local M3U/M3U8 files 
 
 ## Sorting and manual order (v0.5.2)
 Click a column header to sort, click again to reverse. Drag selected rows to reorder when search is empty and loading is finished. Restore order returns to insertion order. Saving uses the current full order. The summary shows total and matching duration in hours, minutes and seconds. Hover over cells to see full text.
+
+## v0.5.3 – Playlist statistics and improvements
+Statistics shows full and filtered playlist counts, known artists/albums, formats and duration. Remove duplicates checks local files across the entire playlist using case-insensitive title, artist, album and rounded duration; it keeps the playing entry or first match, asks for confirmation, and never deletes files. This is a metadata heuristic, not audio fingerprinting. CD entries and incomplete metadata are excluded. The loading dialog has a fixed size, elided titles and cancellation.
+
+## v0.5.3.1 – Duplicate preferences
+Choose first occurrence, FLAC, WAV, MP3 or lossless (first FLAC/WAV). The playing track always takes priority; absent preferred formats fall back to the first match. Unknown duration counts are hidden when zero.

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 import sys, os
 from play_order import PlayOrder
-from playlist_manager import save_playlist, load_playlists, matches_filter, sort_key, move_rows, total_duration
+from playlist_manager import save_playlist, load_playlists, matches_filter, sort_key, move_rows, total_duration, duplicate_rows, DUPLICATE_PREFERENCES, describe_statistics
 from time import monotonic
 from threading import Event
 from queue import Queue, Empty
@@ -18,7 +18,7 @@ from cd_reader import CD, Track, drives, stream_track
 from mutagen import File
 from PyQt5.QtCore import Qt, QTimer, pyqtSignal, QSettings, QThread
 from PyQt5.QtGui import QPixmap, QColor, QBrush, QKeySequence, QDrag
-from PyQt5.QtWidgets import (QApplication,QWidget,QVBoxLayout,QHBoxLayout,QTabWidget,QPushButton,QListWidget,QLabel,QSlider,QFileDialog,QMessageBox,QComboBox,QInputDialog,QCheckBox,QProgressBar,QLineEdit,QAbstractItemView,QTreeWidget,QTreeWidgetItem,QGridLayout,QStyle,QStyleOptionSlider,QProgressDialog,QShortcut)
+from PyQt5.QtWidgets import (QApplication,QWidget,QVBoxLayout,QHBoxLayout,QTabWidget,QPushButton,QListWidget,QLabel,QSlider,QFileDialog,QMessageBox,QComboBox,QInputDialog,QCheckBox,QProgressBar,QLineEdit,QAbstractItemView,QTreeWidget,QTreeWidgetItem,QGridLayout,QStyle,QStyleOptionSlider,QDialog,QShortcut)
 
 FORMATS={'.mp3','.wav','.flac','.ogg'}
 RATE=44100
@@ -133,12 +133,38 @@ class LibraryLoader(QThread):
                     batch=[]
         except Exception as e:self.send(('error',str(e)))
 
+class LoadingDialog(QDialog):
+    def __init__(self, cancel, parent):
+        super().__init__(parent)
+        self.cancel = cancel
+        self.setWindowTitle('Loading music library')
+        self.setFixedSize(500, 220)
+        layout = QVBoxLayout(self)
+        self.heading = QLabel('Scanning folders...'); layout.addWidget(self.heading)
+        self.track = QLabel(''); self.track.setFixedWidth(460); layout.addWidget(self.track)
+        self.count = QLabel(''); layout.addWidget(self.count)
+        self.progress = QProgressBar(); self.progress.setRange(0, 0); layout.addWidget(self.progress)
+        self.timing = QLabel(''); layout.addWidget(self.timing)
+        self.button = QPushButton('Cancel'); self.button.clicked.connect(self.reject)
+        layout.addWidget(self.button, 0, Qt.AlignHCenter)
+    def reject(self):
+        self.cancel.set(); self.button.setEnabled(False); self.heading.setText('Cancelling...')
+    def closeEvent(self, event):
+        self.reject(); event.ignore()
+    def update_progress(self, name, i, total, elapsed):
+        self.heading.setText('Loading tracks...')
+        self.track.setToolTip(name)
+        self.track.setText(self.track.fontMetrics().elidedText(name, Qt.ElideRight, self.track.width()))
+        self.count.setText(f'{i} / {total} tracks | {i*100//total}%')
+        self.progress.setRange(0, total); self.progress.setValue(i)
+        self.timing.setText(f'Elapsed: {duration_text(elapsed)} | ETA: {duration_text(elapsed*(total-i)/i)}')
+
 class Player(QWidget):
     rip_progress=pyqtSignal(object,str,int,int,str,int)
     def __init__(self):
         super().__init__(); self.paths=[]; self.index=-1; self.device=None; self.stream=None; self.frames=0; self.duration=0; self.ended=False; self.error=None; self.paused=False; self.gain=.75
         self.loader=None; self.load_dialog=None; self.load_buttons=[]; self.serial=0; self.sort_column=-1; self.sort_reverse=False
-        self.setWindowTitle('Audio Studio v0.5.2.1'); self.resize(1050,800)
+        self.setWindowTitle('Audio Studio v0.5.3.1'); self.resize(1050,800)
         self.settings=QSettings('jupeso70','AudioStudio'); geometry=self.settings.value('geometry')
         if geometry is not None:self.restoreGeometry(geometry)
         self.order=PlayOrder(); self.shuffle=self.settings.value("shuffle",False,type=bool); self.repeat=self.settings.value("repeat","OFF")
@@ -157,6 +183,8 @@ class Player(QWidget):
         for name,fn in [('Load playlist',self.open_playlist),('Save playlist',self.write_playlist)]:
             b=QPushButton(name); b.clicked.connect(fn); row.addWidget(b); self.load_buttons.append(b)
         restore=QPushButton('Restore order'); restore.clicked.connect(self.restore_order); row.addWidget(restore); self.load_buttons.append(restore)
+        for name,fn in [('Remove duplicates',self.remove_duplicates),('Statistics',self.show_statistics)]:
+            b=QPushButton(name); b.clicked.connect(fn); row.addWidget(b); self.load_buttons.append(b)
         self.search=QLineEdit(); self.search.setPlaceholderText('Search title, artist, album or year...'); self.search.setClearButtonEnabled(True); row.addWidget(self.search,2); self.search.textChanged.connect(self.update_playlist_summary)
         self.delete_shortcut=QShortcut(QKeySequence(Qt.Key_Delete),self.list); self.delete_shortcut.setContext(Qt.WidgetWithChildrenShortcut); self.delete_shortcut.activated.connect(self.clear_selected)
         layout.addWidget(self.list); layout.addWidget(self.playlist_summary)
@@ -452,12 +480,11 @@ class Player(QWidget):
     def add(self,paths,folder=None):
         if self.loader or (not paths and not folder):return
         self.loader=LibraryLoader(paths,folder,set(self.paths),self.file_row,self)
-        self.load_dialog=QProgressDialog('Scanning folders...','Cancel',0,0,self)
-        self.load_dialog.setWindowTitle('Loading music library'); self.load_dialog.setWindowModality(Qt.NonModal)
-        self.load_dialog.setAutoClose(False); self.load_dialog.setAutoReset(False)
-        self.load_dialog.canceled.connect(self.loader.cancel.set)
+        self.load_dialog=LoadingDialog(self.loader.cancel,self)
         for b in self.load_buttons:b.setEnabled(False)
-        self.list.setDragEnabled(False); self.load_dialog.show(); self.loader.start()
+        self.list.setDragEnabled(False); self.load_dialog.show()
+        self.load_dialog.move(self.frameGeometry().center()-self.load_dialog.rect().center())
+        self.loader.start()
     def poll_library(self):
         if not self.loader:return
         for _ in range(2):
@@ -473,8 +500,7 @@ class Player(QWidget):
             if self.list.currentRow()<0 and self.paths:self.list.setCurrentRow(0)
             elapsed=monotonic()-started
             if not self.loader.cancel.is_set():
-                self.load_dialog.setRange(0,total); self.load_dialog.setValue(i)
-                self.load_dialog.setLabelText(f'Loading: {batch[-1][1][1]}\n{i} / {total} tracks | {i*100//total}%\nElapsed: {duration_text(elapsed)} | ETA: {duration_text(elapsed*(total-i)/i)}')
+                self.load_dialog.update_progress(batch[-1][1][1],i,total,elapsed)
             self.update_playlist_summary()
         if self.loader.isFinished() and self.loader.messages.empty():
             self.load_dialog.hide(); self.load_dialog.deleteLater(); self.loader.deleteLater(); self.loader=None; self.load_dialog=None
@@ -520,6 +546,8 @@ class Player(QWidget):
     def clear_selected(self):
         if self.loader:return
         rows=sorted({self.list.indexOfTopLevelItem(item) for item in self.list.selectedItems() if not item.isHidden()}-{-1})
+        self.remove_rows(rows)
+    def remove_rows(self,rows):
         if not rows:return
         removed=set(rows); old_index=self.index
         if old_index in removed:
@@ -534,6 +562,32 @@ class Player(QWidget):
             if self.paths:self.list.setCurrentRow(min(rows[0],len(self.paths)-1))
         finally:self.list.blockSignals(False)
         self.order.prune(self.paths); self.highlight_playing(); self.update_playlist_summary(); self.preview_selection()
+    def remove_duplicates(self):
+        if self.loader:return
+        entries=[]
+        for i,p in enumerate(self.paths):
+            item=self.list.item(i)
+            entries.append(('', '', '', None) if isinstance(p,Track) else (item.text(1),item.text(2),item.text(6),item.data(0,Qt.UserRole),item.text(4)))
+        rows=duplicate_rows(entries,self.index if self.device is not None else -1)
+        if not rows:
+            QMessageBox.information(self,'Remove duplicates','No matching duplicates found.'); return
+        choice,ok=QInputDialog.getItem(self,'Remove duplicates','Select which audio format to keep:',list(DUPLICATE_PREFERENCES),0,False)
+        if not ok:return
+        rows=duplicate_rows(entries,self.index if self.device is not None else -1,DUPLICATE_PREFERENCES[choice])
+        preview='\n'.join(f'{self.list.item(i).text(2)} - {self.list.item(i).text(1)} ({self.list.item(i).text(4)})' for i in rows[:10])
+        if len(rows)>10:preview+=f'\n... and {len(rows)-10} more'
+        if QMessageBox.question(self,'Remove duplicates',f'Remove {len(rows)} possible duplicates from the entire playlist?\nPreference: {choice}\nThe playing track takes priority.\nMatches use title, artist, album and rounded duration, not audio content. Files will not be deleted.\n\n{preview}',QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes:
+            self.remove_rows(rows)
+    def show_statistics(self):
+        if self.loader:return
+        entries=[]; visible=[]
+        for i in range(len(self.paths)):
+            item=self.list.item(i); entry=(item.text(2),item.text(6),item.text(4),item.data(0,Qt.UserRole))
+            entries.append(entry)
+            if not item.isHidden():visible.append(entry)
+        message=describe_statistics('Entire playlist',entries)
+        if self.search.text().strip():message+='\n\n'+describe_statistics('Filtered playlist',visible)
+        QMessageBox.information(self,'Playlist statistics',message)
     def close_device(self):
         if self.device:
             self.device.close(); self.device=None
