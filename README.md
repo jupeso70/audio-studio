@@ -1,4 +1,4 @@
-# Audio Studio v0.5.3.1
+# Audio Studio v0.5.4.1
 
 Experimental Windows desktop music player using PyQt5 and miniaudio. Supports MP3, WAV, FLAC and OGG Vorbis files, a playlist, playback controls, volume, seeking and basic metadata (embedded MP3/FLAC artwork). Audio CD playback and MP3, FLAC and WAV ripping are supported.
 
@@ -79,3 +79,6 @@ Statistics shows full and filtered playlist counts, known artists/albums, format
 
 ## v0.5.3.1 – Duplicate preferences
 Choose first occurrence, FLAC, WAV, MP3 or lossless (first FLAC/WAV). The playing track always takes priority; absent preferred formats fall back to the first match. Unknown duration counts are hidden when zero.
+
+## v0.5.4 – Automatic session restore
+Local audio playlist order, selected or playing track, playback position, volume, window geometry, shuffle/repeat and music/output folders are restored using local Qt settings. CD entries and missing files are skipped. Playback starts only when requested. Restoring a large playlist uses the existing background loader.

@@ -1,6 +1,7 @@
 # Copyright (C) 2026 jupeso70
 # SPDX-License-Identifier: GPL-3.0-only
 import sys, os
+from session_state import encode_session, decode_session
 from play_order import PlayOrder
 from playlist_manager import save_playlist, load_playlists, matches_filter, sort_key, move_rows, total_duration, duplicate_rows, DUPLICATE_PREFERENCES, describe_statistics
 from time import monotonic
@@ -163,17 +164,19 @@ class Player(QWidget):
     rip_progress=pyqtSignal(object,str,int,int,str,int)
     def __init__(self):
         super().__init__(); self.paths=[]; self.index=-1; self.device=None; self.stream=None; self.frames=0; self.duration=0; self.ended=False; self.error=None; self.paused=False; self.gain=.75
-        self.loader=None; self.load_dialog=None; self.load_buttons=[]; self.serial=0; self.sort_column=-1; self.sort_reverse=False
-        self.setWindowTitle('Audio Studio v0.5.3.1'); self.resize(1050,800)
+        self.closing=False; self.loader=None; self.load_dialog=None; self.load_buttons=[]; self.serial=0; self.sort_column=-1; self.sort_reverse=False
+        self.setWindowTitle('Audio Studio v0.5.4.1'); self.resize(1050,800)
         self.settings=QSettings('jupeso70','AudioStudio'); geometry=self.settings.value('geometry')
         if geometry is not None:self.restoreGeometry(geometry)
+        self.resume_path=None; self.resume_offset=0; self.restoring=None
+        self.music_folder=self.settings.value("music_folder",str(Path.home()/"Music"),type=str)
         self.order=PlayOrder(); self.shuffle=self.settings.value("shuffle",False,type=bool); self.repeat=self.settings.value("repeat","OFF")
         if self.repeat not in ("OFF","ALL","ONE"):self.repeat="OFF"
         root=QVBoxLayout(self); tabs=QTabWidget(); root.addWidget(tabs)
         page=QWidget(); tabs.addTab(page,'Music Player'); layout=QVBoxLayout(page)
         self.cover=QLabel(); self.cover.setFixedSize(140,140); self.cover.setAlignment(Qt.AlignCenter); self.cover.setText('No cover')
         self.info=QLabel('Add music to begin'); self.info.setWordWrap(True); top=QHBoxLayout(); top.addWidget(self.cover); info_box=QVBoxLayout(); info_box.addWidget(self.info); top.addLayout(info_box,1); layout.addLayout(top)
-        self.list=Playlist(); self.list.setSelectionMode(QAbstractItemView.ExtendedSelection); self.list.itemDoubleClicked.connect(lambda *_:self.play(self.list.currentRow()))
+        self.list=Playlist(); self.list.setSelectionMode(QAbstractItemView.ExtendedSelection); self.list.itemDoubleClicked.connect(lambda *_:self.start_selected())
         self.list.reorder.connect(self.reorder_playlist); self.list.header().sectionClicked.connect(self.sort_playlist)
         self.playlist_summary=QLabel("0 tracks · 00:00")
         row=QHBoxLayout(); layout.addLayout(row)
@@ -196,7 +199,7 @@ class Player(QWidget):
         self.shuffle_button=QPushButton("Shuffle: ON" if self.shuffle else "Shuffle: OFF"); self.shuffle_button.setCheckable(True); self.shuffle_button.setChecked(self.shuffle); self.shuffle_button.toggled.connect(self.toggle_shuffle); row.addWidget(self.shuffle_button)
         self.repeat_button=QPushButton("Repeat: "+self.repeat); self.repeat_button.clicked.connect(self.cycle_repeat); row.addWidget(self.repeat_button)
         self.list.currentItemChanged.connect(self.preview_selection)
-        row=QHBoxLayout(); row.addWidget(QLabel('Volume')); volume=ClickableSlider(Qt.Horizontal); volume.setRange(0,100); volume.setValue(75); volume.valueChanged.connect(lambda v:setattr(self,'gain',v/100)); row.addWidget(volume); layout.addLayout(row)
+        row=QHBoxLayout(); row.addWidget(QLabel('Volume')); volume=ClickableSlider(Qt.Horizontal); volume.setRange(0,100); volume.setValue(max(0,min(100,self.settings.value("volume",75,type=int)))); self.gain=volume.value()/100; self.volume=volume; volume.valueChanged.connect(lambda v:setattr(self,'gain',v/100)); row.addWidget(volume); layout.addLayout(row)
         self.tabs=tabs
         self.executor=ThreadPoolExecutor(max_workers=1); self.pending=None; self.cover_pending=None; self.generation=0; self.metadata={}; self.art={}; self.last_lookup=0
         rip=QWidget(); r=QVBoxLayout(rip); tabs.addTab(rip,'Audio CD / Ripper')
@@ -218,7 +221,7 @@ class Player(QWidget):
         self.rip_executor=ThreadPoolExecutor(max_workers=1); self.rip_future=None; self.rip_cancel=Event()
         self.rip_panel=QWidget(); r.addWidget(self.rip_panel); panel=QVBoxLayout(self.rip_panel)
         row=QHBoxLayout(); panel.addLayout(row); row.addWidget(QLabel('Output folder'))
-        self.output=QLineEdit(str(Path.home()/'Music')); row.addWidget(self.output,1)
+        self.output=QLineEdit(self.settings.value('output_folder',str(Path.home()/'Music'),type=str)); row.addWidget(self.output,1)
         b=QPushButton('Browse'); b.clicked.connect(self.browse_output); row.addWidget(b)
         row=QHBoxLayout(); panel.addLayout(row); row.addWidget(QLabel('Output format')); self.output_format=QComboBox(); self.output_format.addItems(['MP3','FLAC','WAV']); row.addWidget(self.output_format); self.bitrate_label=QLabel('MP3 bitrate (kbps)'); row.addWidget(self.bitrate_label)
         self.bitrate=QComboBox(); self.bitrate.addItems(['128','192','256','320']); self.bitrate.setCurrentText('320'); row.addWidget(self.bitrate); self.compression=QComboBox(); self.compression.addItems([str(i) for i in range(9)]); self.compression.setCurrentText('5'); row.addWidget(self.compression); self.compression.hide(); self.output_format.currentTextChanged.connect(self.format_changed)
@@ -248,6 +251,26 @@ class Player(QWidget):
         self.cd_list.itemSelectionChanged.connect(self.update_rip_buttons)
         self.drive.currentIndexChanged.connect(self.drive_changed); self.refresh_cd(); self.update_rip_buttons()
         self.timer=QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(200)
+        QTimer.singleShot(0,self.restore_session)
+    def restore_session(self):
+        if self.closing:return
+        paths, selected, offset=decode_session(self.settings.value('session','',type=str))
+        if paths:
+            self.restoring=(selected,offset); self.add(paths)
+    def finish_restore(self):
+        if self.restoring is None:return
+        selected,offset=self.restoring; self.restoring=None
+        if selected in self.paths:
+            i=self.paths.index(selected); self.list.setCurrentRow(i); self.index=i
+            self.duration=self.list.item(i).data(0,Qt.UserRole) or 0
+            self.resume_path=selected; self.resume_offset=min(offset,max(0,self.duration-1))
+            self.frames=int(self.resume_offset*RATE); self.seek.setRange(0,int(self.duration)); self.seek.setValue(int(self.resume_offset))
+    def save_session(self):
+        i=self.index if self.device is not None else self.list.currentRow()
+        selected=self.paths[i] if 0<=i<len(self.paths) and isinstance(self.paths[i],Path) else None
+        offset=self.frames/RATE if self.device is not None and selected else self.resume_offset if selected and selected==self.resume_path else 0
+        self.settings.setValue('session',encode_session([p for p in self.paths if isinstance(p,Path)],selected,offset))
+        self.settings.setValue('volume',self.volume.value()); self.settings.setValue('music_folder',self.music_folder); self.settings.setValue('output_folder',self.output.text()); self.settings.sync()
     def format_changed(self,fmt):
         self.bitrate.setVisible(fmt=="MP3"); self.compression.setVisible(fmt=="FLAC"); self.bitrate_label.setText({"MP3":"MP3 bitrate (kbps)","FLAC":"FLAC compression", "WAV":"PCM 16-bit / 44.1 kHz"}[fmt])
 
@@ -435,6 +458,7 @@ class Player(QWidget):
             return available,selected,tracks,''
         except Exception as e:return available,selected,[],str(e)
     def scan_cd(self):
+        if self.closing:return
         if getattr(self,"choosing_release",False) or self.scan_future or self.rip_future or monotonic()<self.next_scan:return
         # Avoid concurrent raw reads while playing a CD.
         if self.device and 0<=self.index<len(self.paths) and isinstance(self.paths[self.index],Track):return
@@ -505,11 +529,13 @@ class Player(QWidget):
         if self.loader.isFinished() and self.loader.messages.empty():
             self.load_dialog.hide(); self.load_dialog.deleteLater(); self.loader.deleteLater(); self.loader=None; self.load_dialog=None
             for b in self.load_buttons:b.setEnabled(True)
-            self.update_playlist_summary()
-    def add_files(self):self.add(QFileDialog.getOpenFileNames(self,'Select audio files','','Audio (*.mp3 *.wav *.flac *.ogg)')[0])
+            self.update_playlist_summary(); self.finish_restore()
+    def add_files(self):
+        paths=QFileDialog.getOpenFileNames(self,'Select audio files',self.music_folder,'Audio (*.mp3 *.wav *.flac *.ogg)')[0]
+        if paths:self.music_folder=str(Path(paths[0]).parent); self.add(paths)
     def add_folder(self):
-        p=QFileDialog.getExistingDirectory(self,'Select music folder')
-        if p:self.add([],Path(p))
+        p=QFileDialog.getExistingDirectory(self,'Select music folder',self.music_folder)
+        if p:self.music_folder=p; self.add([],Path(p))
     def open_playlist(self):
         if self.loader:return
         filenames,_=QFileDialog.getOpenFileNames(self,'Load playlists','','Playlists (*.m3u8 *.m3u)')
@@ -594,16 +620,18 @@ class Player(QWidget):
         if self.stream is not None:self.stream.close()
         self.stream=None; self.highlight_playing()
     def stop(self):
-        self.close_device(); self.frames=0; self.ended=False; self.paused=False; self.seek.setValue(0); self.preview_selection()
+        self.resume_path=None; self.resume_offset=0; self.close_device(); self.frames=0; self.ended=False; self.paused=False; self.seek.setValue(0); self.preview_selection()
     def start_selected(self):
         i=self.list.currentRow()
-        if i>=0 and not self.list.item(i).isHidden():self.play(i)
+        if i>=0 and not self.list.item(i).isHidden():self.play(i,self.resume_offset if self.paths[i]==self.resume_path else 0)
     def preview_selection(self,*args):
         # While playing, keep the actual playing track in the Now Playing panel.
         i=self.index if self.device is not None else self.list.currentRow()
         if not 0<=i<len(self.paths):
             self.cover.clear(); self.cover.setText('No cover'); self.info.setText('Add music to begin'); return
         p=self.paths[i]
+        if self.device is None and self.resume_path is not None and p!=self.resume_path:
+            self.resume_path=None; self.resume_offset=0; self.frames=0; self.duration=0; self.seek.setRange(0,0)
         if isinstance(p,Track):self.show_cd_metadata(p)
         else:self.show_metadata(p)
     def toggle_shuffle(self,enabled):
@@ -633,7 +661,7 @@ class Player(QWidget):
         if not 0<=i<len(self.paths):return
         if self.cd_busy(self.paths[i]):
             QMessageBox.information(self,"Playback","CD drive is busy ripping."); return
-        self.close_device(); self.index=i; self.list.setCurrentRow(i);
+        self.resume_path=None; self.resume_offset=0; self.close_device(); self.index=i; self.list.setCurrentRow(i);
         if self.shuffle:self.order.record(self.paths[i])
         self.frames=int(offset*RATE); self.ended=False; self.paused=False
         try:
@@ -668,6 +696,10 @@ class Player(QWidget):
             self.device.stop(); self.paused=True
         elif self.paused:self.play(self.index,self.frames/RATE)
     def seek_to(self):
+        if self.device is None:
+            if self.resume_path is not None and self.list.currentRow()>=0 and self.paths[self.list.currentRow()]==self.resume_path:
+                self.resume_offset=self.seek.value(); self.frames=int(self.resume_offset*RATE)
+            return
         if self.index>=0:
             paused=self.paused; self.play(self.index,self.seek.value())
             if paused and self.device:self.pause()
@@ -791,6 +823,7 @@ class Player(QWidget):
             except Exception as e:QMessageBox.warning(self,'Metadata',str(e))
         else:QMessageBox.information(self,'Metadata','Select an audio CD or MP3 track.')
     def tick(self):
+        if self.closing:return
         self.poll_library(); self.poll_metadata(); self.poll_rip(); self.poll_scan(); self.scan_cd(); self.update_rip_buttons()
         if self.rip_future:self.update_rip_stats()
         if self.error:
@@ -816,10 +849,13 @@ class Player(QWidget):
                 pix=QPixmap(); pix.loadFromData(pictures[0].data); self.cover.setPixmap(pix.scaled(140,140,Qt.KeepAspectRatio,Qt.SmoothTransformation))
         except Exception:pass
     def closeEvent(self,event):
-        if self.loader:
-            self.loader.cancel.set(); self.loader.wait(); self.loader=None
+        if self.closing:event.accept(); return
         if self.rip_future:
             self.rip_cancel.set(); event.ignore(); return
+        self.closing=True; self.timer.stop()
+        if self.loader:
+            self.loader.cancel.set(); self.loader.wait(); self.loader=None
+        if self.restoring is None:self.save_session()
         self.settings.setValue('geometry',self.saveGeometry()); self.scan_executor.shutdown(wait=False,cancel_futures=True); self.close_device(); self.executor.shutdown(wait=False,cancel_futures=True); self.rip_executor.shutdown(wait=False,cancel_futures=True); event.accept()
 
 if __name__=='__main__':

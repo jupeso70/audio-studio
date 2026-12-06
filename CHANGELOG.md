@@ -1,3 +1,10 @@
+## v0.5.4.1
+- Stop polling before executor shutdown and guard against late CD scans and session restoration.
+
+## v0.5.4
+- Restore local playlist and playback position without autoplay.
+- Persist volume and music/output folders in Qt settings.
+
 ## v0.5.3.1
 - Add format preferences for duplicate removal, preserving the playing track.
 - Hide zero unknown-duration counts.
