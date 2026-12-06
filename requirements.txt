@@ -1,0 +1,9 @@
+PyQt5
+miniaudio
+mutagen
+pyinstaller
+
+lameenc
+
+soundfile>=0.13.1,<1
+numpy

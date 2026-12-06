@@ -1,0 +1,64 @@
+## v0.4.2
+- Compact metadata and ripping controls.
+- Clear selected/all playlist entries, extended selection and Delete shortcut.
+- Preserve playback when removing other tracks; prune shuffle history.
+
+## v0.4.1
+- Background library scanning and batched loading with progress and cancellation.
+- Grey out CD tracks during ripping; preserve file playback.
+- Check encoder imports before ripping; clear ETA on cancellation.
+
+## v0.3.8
+- Fix direct-click seeking using a dedicated user-action signal.
+- Retry transient MusicBrainz failures with backoff and numeric Retry-After support.
+- Show search progress and offer manual Retry without clearing metadata.
+
+## v0.3.7
+- Full TOC session lead-out handling; fuzzy and manual metadata search.
+- Cache controls, resolved cache path, clickable sliders, read error LBA diagnostics.
+- Windows hardware validation pending.
+
+## v0.3.6
+- Add CD and MP3 metadata editor, custom artwork and track-list paste.
+- Add bitrate column and move playlist controls above the list.
+- Preserve file playback when ejecting or ripping CDs.
+
+## v0.3.5
+- Preview album art and metadata before playback.
+- Add shuffle, navigation history and repeat modes with saved settings.
+
+## v0.3.4
+- Disable rip actions during CD scan and metadata/cover lookup; restore after completion or failure.
+- Align progress bars and percentages.
+- Add Music Player metadata columns, playback highlight and playlist totals.
+
+## v0.3.3
+- Keep CD track list scrollable and selectable during ripping.
+- Optional automatic scrolling only when a new track starts.
+
+## v0.3.2
+- Automatic idle CD detection and playlist synchronization.
+- Unified Refresh, album artwork and status in ripper, track columns and saved window geometry.
+
+# Changelog
+
+## v0.1.0
+Initial experimental music player. CD ripping is planned.
+
+## v0.2.0
+- Windows CD drive detection, TOC reading, digital playback and eject.
+
+## v0.2.1
+- MusicBrainz disc lookup, release selection, cover art and local cache.
+
+## v0.3.0
+- CD to MP3 ripping with 320 kbps default, track selection, ID3 and cover art.
+- Background worker, cancellation, progress and no overwrite.
+
+## v0.3.1
+- Live track highlighting, automatic scrolling and per-track result indicators.
+- Elapsed time, approximate ETA, average ripping speed and status counts.
+
+## v0.4.0
+- MP3, FLAC and WAV ripping with format-specific controls and tags.
+- Manual MusicBrainz search includes partial track-count matches.
