@@ -15,3 +15,6 @@ MusicBrainz and Cover Art Archive: external metadata services; metadata and imag
 - Review screenshot and album artwork rights separately before public distribution.
 
 This preliminary inventory is not a completed license audit.
+
+## v1.0.0 release gate
+The Windows build script records the installed package versions in `dist/build-dependencies.txt` (an environment inventory, not a definitive bundled-component list). Use the actual PyInstaller analysis and Windows wheel contents to identify distributed components, collect their license texts and arrange applicable corresponding source and relinking provisions. Include Qt, PyQt5-sip, Qt plugins, Python, CFFI and other transitive components if bundled. Do not publish the binary until these checks are complete. The source archive is not a substitute for corresponding source of bundled third-party GPL/LGPL components. Review album artwork in screenshots before publishing the source archive as well.

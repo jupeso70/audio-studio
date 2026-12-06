@@ -1,3 +1,8 @@
+## v1.0.0
+- First release version; retain the tested v0.8.1 functionality and GUI.
+- Add Windows executable version resources and release documentation.
+- Binary publication requires clean Windows testing and completion of dependency compliance checks.
+
 ## v0.8.1
 - Match empty cover panels and application dialogs to their page themes.
 - Distinguish active ripping (orange) from completed tracks (green).

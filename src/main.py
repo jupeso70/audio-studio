@@ -24,7 +24,7 @@ from PyQt5.QtWidgets import (QApplication,QWidget,QVBoxLayout,QHBoxLayout,QTabWi
 
 FORMATS={'.mp3','.wav','.flac','.ogg'}
 RATE=44100
-VERSION="0.8.1"
+VERSION="1.0.0"
 PROJECT_URL="https://github.com/jupeso70/audio-studio"
 class ClickableSlider(QSlider):
     clicked = pyqtSignal()

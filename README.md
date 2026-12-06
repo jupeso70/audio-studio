@@ -1,4 +1,4 @@
-# Audio Studio v0.8.1
+# Audio Studio v1.0.0
 
 Audio Studio is a Windows desktop music player, audio CD ripper and metadata editor built with Python, PyQt5 and miniaudio.
 
@@ -13,7 +13,7 @@ Audio Studio is a Windows desktop music player, audio CD ripper and metadata edi
 
 ## Screenshots
 
-Preview screenshots prepared for the planned v1.0.0 release; the current development version is v0.8.0.
+Screenshots prepared during development; minor color and menu differences may exist.
 
 ### Music Player
 ![Music Player](pics/screenshot_music_player.png)
@@ -37,7 +37,7 @@ Internet access is needed for online metadata searches, not local playback.
 
 ## Build
 
-Run `build_exe.bat` to create `dist/AudioStudio.exe`. Standalone distribution and clean Windows testing are planned for v0.9.0. Review exact bundled dependency licenses and corresponding-source obligations before distributing binaries.
+Run `build_exe.bat` to create `dist/AudioStudio.exe`. The executable is portable and requires no separate Python installation. Before public binary distribution, complete the checks in [Third-party notices](THIRD_PARTY_NOTICES.md) and test on a clean Windows x64 system.
 
 ## Documentation
 

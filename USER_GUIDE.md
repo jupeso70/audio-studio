@@ -1,4 +1,4 @@
-# Audio Studio – User Guide
+# Audio Studio v1.0.0 – User Guide
 
 ## Music Player
 
