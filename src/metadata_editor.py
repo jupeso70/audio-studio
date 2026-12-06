@@ -6,31 +6,37 @@ from PyQt5.QtGui import QImage, QPixmap
 from PyQt5.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QFormLayout,QLabel,QLineEdit,QPushButton,QTableWidget,QTableWidgetItem,QFileDialog,QInputDialog,QMessageBox,QApplication,QDialogButtonBox,QHeaderView)
 from cd_metadata import fetch, CACHE, clear_cache, disc_id, search_album, cover
 import os
+from ui_theme import Banner, dark_title
 
 class MetadataEditor(QDialog):
-    def __init__(self,parent,metadata,rows,art,tracks=None):
-        super().__init__(parent); self.setWindowTitle('Edit Metadata'); self.resize(760,600)
-        self.tracks=tracks; self.reload_requested=False; self.search_future=None; self.art=art or b''; self.original=self.art; self.future=None; self.pool=ThreadPoolExecutor(max_workers=1)
+    def __init__(self,parent,metadata,rows,art,tracks=None,search_tracks=None):
+        super().__init__(parent); self.setWindowTitle('Edit Metadata'); self.resize(760,700); self.setObjectName('metadataEditor')
+        self.tracks=tracks; self.search_tracks=tracks or search_tracks; self.reload_requested=False; self.search_future=None; self.art=art or b''; self.original=self.art; self.future=None; self.pool=ThreadPoolExecutor(max_workers=1)
         root=QVBoxLayout(self); top=QHBoxLayout(); root.addLayout(top); left=QVBoxLayout(); top.addLayout(left)
         self.preview=QLabel(); self.preview.setFixedSize(160,160); self.preview.setAlignment(Qt.AlignCenter); left.addWidget(self.preview)
         for name,fn in [('Load image...',self.load_file),('Load from URL...',self.load_url),('Paste image',self.paste_image),('Remove cover',lambda:self.set_art(b'')),('Restore cover',lambda:self.set_art(self.original))]:
             b=QPushButton(name); b.clicked.connect(fn); left.addWidget(b)
-        form=QFormLayout(); top.addLayout(form,1); self.fields={}
+        right=QVBoxLayout(); top.addLayout(right,1); form=QFormLayout(); right.addLayout(form); self.fields={}
         for key,label in [('artist','Album artist'),('album','Album title'),('date','Release year'),('genre','Genre')]:
             field=QLineEdit(metadata.get(key,'') or ''); self.fields[key]=field; form.addRow(label,field)
+        logo_row=QHBoxLayout(); logo_row.addStretch(1); logo_row.addWidget(Banner('metadata_banner.png',250,width=280),4); logo_row.addStretch(1); right.addLayout(logo_row); right.addStretch(); left.addStretch()
         self.table=QTableWidget(len(rows),3); self.table.setHorizontalHeaderLabels(['Track no','Title','Duration']); self.table.horizontalHeader().setStretchLastSection(False); self.table.horizontalHeader().setSectionResizeMode(1,QHeaderView.Stretch)
         for i,row in enumerate(rows):
             for j,value in enumerate(row):
                 item=QTableWidgetItem(str(value)); self.table.setItem(i,j,item)
                 if j!=1:item.setFlags(item.flags() & ~Qt.ItemIsEditable)
-        root.addWidget(self.table); b=QPushButton('Paste track list'); b.clicked.connect(self.paste_tracks); root.addWidget(b)
+        root.addWidget(self.table,1); b=QPushButton('Paste track list'); b.clicked.connect(self.paste_tracks); root.addWidget(b)
         if tracks:
             tools=QHBoxLayout(); root.addLayout(tools)
             for name,fn in [('Search MusicBrainz',self.search),('Reload metadata',self.reload),('Clear cached metadata',self.reload),('Open cache folder',self.open_cache),('Disc information',self.disc_info),('Clear all cache',lambda:self.reload(True))]:
                 b=QPushButton(name); b.clicked.connect(fn); tools.addWidget(b)
                 if name=='Search MusicBrainz':self.search_button=b
+        elif search_tracks:
+            self.search_button=QPushButton("Search MusicBrainz"); self.search_button.clicked.connect(self.search); root.addWidget(self.search_button)
         self.buttons=QDialogButtonBox(QDialogButtonBox.Save|QDialogButtonBox.Cancel); self.buttons.accepted.connect(self.accept); self.buttons.rejected.connect(self.reject); root.addWidget(self.buttons)
         self.timer=QTimer(self); self.timer.timeout.connect(self.poll); self.timer.start(150); self.finished.connect(lambda _:self.pool.shutdown(wait=False,cancel_futures=True)); self.set_art(self.art)
+    def showEvent(self,event):
+        super().showEvent(event); dark_title(self)
     def open_cache(self):
         try:CACHE.mkdir(parents=True,exist_ok=True); os.startfile(str(CACHE.resolve()))
         except Exception as e:QMessageBox.warning(self,'Cache',str(e))
@@ -45,7 +51,7 @@ class MetadataEditor(QDialog):
         if self.future or self.search_future:return
         artist=self.fields['artist'].text(); album=self.fields['album'].text()
         if not (artist.strip() or album.strip()):return
-        self.search_button.setEnabled(False); self.search_button.setText("Searching..."); self.search_future=self.pool.submit(search_album,self.tracks,artist,album); self.buttons.button(QDialogButtonBox.Save).setEnabled(False)
+        self.search_button.setEnabled(False); self.search_button.setText("Searching..."); self.search_future=self.pool.submit(search_album,self.search_tracks,artist,album); self.buttons.button(QDialogButtonBox.Save).setEnabled(False)
     def set_art(self,data):
         self.art=data; self.preview.clear(); self.preview.setText('No cover art'); pix=QPixmap()
         if data and pix.loadFromData(data):self.preview.setPixmap(pix.scaled(160,160,Qt.KeepAspectRatio,Qt.SmoothTransformation))
@@ -71,13 +77,13 @@ class MetadataEditor(QDialog):
             try:
                 results=f.result()
                 if not results:QMessageBox.information(self,'Search','No album releases found.'); return
-                labels=[f"{i+1}. {r['artist']} – {r['album']} ({r['date']}, {r.get('track_count',len(self.tracks))} tracks, score {r['score']:.1f})" for i,r in enumerate(results)]
+                labels=[f"{i+1}. {r['artist']} – {r['album']} ({r['date']}, {r.get('track_count',len(self.search_tracks))} tracks, score {r['score']:.1f})" for i,r in enumerate(results)]
                 choice,ok=QInputDialog.getItem(self,'Select release','Compare durations (Δ total difference):',labels,0,False)
                 if ok:
                     r=results[labels.index(choice)]
-                    if r.get('track_count')!=len(self.tracks) and QMessageBox.question(self,'Partial match','Track counts differ. Apply album details only, keeping current track titles?',QMessageBox.Yes|QMessageBox.No)!=QMessageBox.Yes:return
+                    if r.get('track_count')!=len(self.search_tracks) and QMessageBox.question(self,'Partial match','Track counts differ. Apply album details only, keeping current track titles?',QMessageBox.Yes|QMessageBox.No)!=QMessageBox.Yes:return
                     for k in ('artist','album','date'):self.fields[k].setText(r[k])
-                    if r.get('track_count')==len(self.tracks):
+                    if self.tracks and r.get('track_count')==len(self.search_tracks):
                         for i,t in enumerate(self.tracks):self.table.item(i,1).setText(r['names'][str(t.number)])
                     self.future=self.pool.submit(cover,r); self.buttons.button(QDialogButtonBox.Save).setEnabled(False)
             except Exception as e:

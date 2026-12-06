@@ -12,6 +12,7 @@ from cd_ripper import rip_tracks
 from concurrent.futures import ThreadPoolExecutor
 from cd_metadata import lookup, cover, custom_metadata, save_custom, disc_id, CACHE, clear_cache, search_album
 from metadata_editor import MetadataEditor
+from ui_theme import Banner, apply_theme, dark_title, playback_icon
 from pathlib import Path
 from array import array
 import miniaudio
@@ -165,18 +166,18 @@ class Player(QWidget):
     def __init__(self):
         super().__init__(); self.paths=[]; self.index=-1; self.device=None; self.stream=None; self.frames=0; self.duration=0; self.ended=False; self.error=None; self.paused=False; self.gain=.75
         self.closing=False; self.loader=None; self.load_dialog=None; self.load_buttons=[]; self.serial=0; self.sort_column=-1; self.sort_reverse=False
-        self.setWindowTitle('Audio Studio v0.5.4.1'); self.resize(1050,800)
+        self.setObjectName('mainWindow'); self.setWindowTitle('Audio Studio v0.7.0'); self.resize(1050,800)
         self.settings=QSettings('jupeso70','AudioStudio'); geometry=self.settings.value('geometry')
         if geometry is not None:self.restoreGeometry(geometry)
         self.resume_path=None; self.resume_offset=0; self.restoring=None
         self.music_folder=self.settings.value("music_folder",str(Path.home()/"Music"),type=str)
         self.order=PlayOrder(); self.shuffle=self.settings.value("shuffle",False,type=bool); self.repeat=self.settings.value("repeat","OFF")
         if self.repeat not in ("OFF","ALL","ONE"):self.repeat="OFF"
-        root=QVBoxLayout(self); tabs=QTabWidget(); root.addWidget(tabs)
-        page=QWidget(); tabs.addTab(page,'Music Player'); layout=QVBoxLayout(page)
-        self.cover=QLabel(); self.cover.setFixedSize(140,140); self.cover.setAlignment(Qt.AlignCenter); self.cover.setText('No cover')
-        self.info=QLabel('Add music to begin'); self.info.setWordWrap(True); top=QHBoxLayout(); top.addWidget(self.cover); info_box=QVBoxLayout(); info_box.addWidget(self.info); top.addLayout(info_box,1); layout.addLayout(top)
-        self.list=Playlist(); self.list.setSelectionMode(QAbstractItemView.ExtendedSelection); self.list.itemDoubleClicked.connect(lambda *_:self.start_selected())
+        root=QVBoxLayout(self); root.setContentsMargins(2,2,2,2); root.setSpacing(0); tabs=QTabWidget(); root.addWidget(tabs)
+        page=QWidget(); tabs.addTab(page,'Music Player'); layout=QVBoxLayout(page); page.setObjectName('playerPage'); page.setAttribute(Qt.WA_StyledBackground, True); page.setStyleSheet('QWidget#playerPage { background-color: #E8F0FA; }')
+        self.cover=QLabel(); self.cover.setObjectName('cover'); self.cover.setFixedSize(140,140); self.cover.setAlignment(Qt.AlignCenter); self.cover.setText('No cover')
+        self.info=QLabel('Add music to begin'); self.info.setWordWrap(True); top=QHBoxLayout(); top.addWidget(self.cover); info_box=QVBoxLayout(); info_box.addWidget(self.info); top.addLayout(info_box,1); top.addWidget(Banner('player_banner.png',140, width=420),2); top.addSpacing(65); layout.addLayout(top)
+        self.list=Playlist(); self.list.setObjectName("musicPlaylist"); self.list.setSelectionMode(QAbstractItemView.ExtendedSelection); self.list.itemDoubleClicked.connect(lambda *_:self.start_selected())
         self.list.reorder.connect(self.reorder_playlist); self.list.header().sectionClicked.connect(self.sort_playlist)
         self.playlist_summary=QLabel("0 tracks · 00:00")
         row=QHBoxLayout(); layout.addLayout(row)
@@ -195,22 +196,22 @@ class Player(QWidget):
         self.time=QLabel('00:00 / 00:00'); layout.addWidget(self.time)
         row=QHBoxLayout(); layout.addLayout(row)
         for name,fn in [('Previous',lambda:self.move(-1)),('Play',self.start_selected),('Pause / Resume',self.pause),('Stop',self.stop),('Next',lambda:self.move(1))]:
-            b=QPushButton(name); b.clicked.connect(fn); row.addWidget(b)
-        self.shuffle_button=QPushButton("Shuffle: ON" if self.shuffle else "Shuffle: OFF"); self.shuffle_button.setCheckable(True); self.shuffle_button.setChecked(self.shuffle); self.shuffle_button.toggled.connect(self.toggle_shuffle); row.addWidget(self.shuffle_button)
-        self.repeat_button=QPushButton("Repeat: "+self.repeat); self.repeat_button.clicked.connect(self.cycle_repeat); row.addWidget(self.repeat_button)
+            b=QPushButton(name); b.setIcon(playback_icon(name)); b.clicked.connect(fn); row.addWidget(b)
+        self.shuffle_button=QPushButton("Shuffle: ON" if self.shuffle else "Shuffle: OFF"); self.shuffle_button.setIcon(playback_icon("Shuffle")); self.shuffle_button.setCheckable(True); self.shuffle_button.setChecked(self.shuffle); self.shuffle_button.toggled.connect(self.toggle_shuffle); row.addWidget(self.shuffle_button)
+        self.repeat_button=QPushButton("Repeat: "+self.repeat); self.repeat_button.setIcon(playback_icon("Repeat")); self.repeat_button.clicked.connect(self.cycle_repeat); row.addWidget(self.repeat_button)
         self.list.currentItemChanged.connect(self.preview_selection)
         row=QHBoxLayout(); row.addWidget(QLabel('Volume')); volume=ClickableSlider(Qt.Horizontal); volume.setRange(0,100); volume.setValue(max(0,min(100,self.settings.value("volume",75,type=int)))); self.gain=volume.value()/100; self.volume=volume; volume.valueChanged.connect(lambda v:setattr(self,'gain',v/100)); row.addWidget(volume); layout.addLayout(row)
         self.tabs=tabs
         self.executor=ThreadPoolExecutor(max_workers=1); self.pending=None; self.cover_pending=None; self.generation=0; self.metadata={}; self.art={}; self.last_lookup=0
-        rip=QWidget(); r=QVBoxLayout(rip); tabs.addTab(rip,'Audio CD / Ripper')
+        rip=QWidget(); r=QVBoxLayout(rip); tabs.addTab(rip,'Audio CD / Ripper'); rip.setObjectName('ripperPage')
         row=QHBoxLayout(); r.addLayout(row); row.addWidget(QLabel('CD drive')); self.drive=QComboBox(); row.addWidget(self.drive,1)
         for name,fn in [('Refresh',self.refresh_cd),('Eject',self.eject_cd)]:
             b=QPushButton(name); b.clicked.connect(fn); row.addWidget(b)
         album_row=QHBoxLayout(); r.addLayout(album_row)
-        self.cd_cover=QLabel('No cover art'); self.cd_cover.setFixedSize(160,160); self.cd_cover.setAlignment(Qt.AlignCenter); album_row.addWidget(self.cd_cover)
+        self.cd_cover=QLabel('No cover art'); self.cd_cover.setObjectName('cover'); self.cd_cover.setFixedSize(160,160); self.cd_cover.setAlignment(Qt.AlignCenter); cover_box=QVBoxLayout(); album_row.addLayout(cover_box); cover_box.addWidget(self.cd_cover)
         album_info=QVBoxLayout(); album_row.addLayout(album_info,1)
         self.cd_album=QLabel('No audio CD'); self.cd_album.setWordWrap(True); album_info.addWidget(self.cd_album)
-        self.cover_status=QLabel('Cover art: not available'); album_info.addWidget(self.cover_status); edit=QPushButton("Edit Metadata..."); edit.clicked.connect(lambda:self.edit_metadata(True)); edit.setFixedWidth(250); album_info.addWidget(edit,0,Qt.AlignLeft); album_info.addStretch()
+        self.cover_status=QLabel('Cover art: not available'); album_info.addWidget(self.cover_status); edit=QPushButton("Edit Metadata..."); edit.clicked.connect(lambda:self.edit_metadata(True)); edit.setFixedWidth(160); cover_box.addWidget(edit); cover_box.addStretch(); album_info.addStretch(); album_row.addWidget(Banner('ripper_banner.png',160,width=420),2); album_row.addSpacing(65)
         self.follow_rip=QCheckBox("Automatically follow ripping track"); self.follow_rip.setChecked(True); r.addWidget(self.follow_rip)
         self.cd_list=CDTable(); self.cd_list.setSelectionMode(QAbstractItemView.ExtendedSelection); r.addWidget(self.cd_list); self.cd_tracks=[]
         self.cd_list.itemDoubleClicked.connect(lambda _:self.play_cd() if not self.rip_future else None)
@@ -251,6 +252,10 @@ class Player(QWidget):
         self.cd_list.itemSelectionChanged.connect(self.update_rip_buttons)
         self.drive.currentIndexChanged.connect(self.drive_changed); self.refresh_cd(); self.update_rip_buttons()
         self.timer=QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(200)
+        for table,key in ((self.list,'playlist_header'),(self.cd_list,'cd_header')):
+            state=self.settings.value(key)
+            if state is not None:table.header().restoreState(state)
+        self.list.header().setSortIndicatorShown(False)
         QTimer.singleShot(0,self.restore_session)
     def restore_session(self):
         if self.closing:return
@@ -790,38 +795,48 @@ class Player(QWidget):
                     self.lookup_cd()
             except Exception as e:QMessageBox.warning(self,'Metadata',str(e))
             finally:self.choosing_release=False; self.next_scan=monotonic()+2; self.update_rip_buttons()
-        elif p is not None and p.suffix.lower()=='.mp3':
-            if self.device is not None:
-                QMessageBox.information(self,'Metadata','Stop playback before editing MP3 files.'); return
-            from mutagen.id3 import ID3,ID3NoHeaderError,TIT2,TPE1,TALB,TDRC,TCON,TPE2,APIC
+        elif p is not None and p.suffix.lower() in FORMATS:
+            if self.device is not None or self.loader:
+                QMessageBox.information(self,'Metadata','Stop playback and wait for loading to finish before editing files.'); return
+            from file_metadata import read_file, write_file
+            from types import SimpleNamespace
             try:
-                def read_tags(path):
-                    try:return ID3(path)
-                    except ID3NoHeaderError:return ID3()
-                tag=read_tags(p); get=lambda k:str(tag.get(k,'')); album=get('TALB'); artist=get('TPE2') or get('TPE1')
+                fields,art=read_file(p)
+                selected=[self.paths[self.list.indexOfTopLevelItem(item)] for item in self.list.selectedItems()]
+                selected=[x for x in selected if isinstance(x,Path) and x.suffix.lower() in FORMATS]
+                choices=['Current track','Selected tracks','Entire album']
+                choice,ok=QInputDialog.getItem(self,'Edit Metadata','Choose files to edit:',choices,0,False)
+                if not ok:return
                 files=[p]
-                if album and QMessageBox.question(self,'Edit Metadata','Edit all MP3 tracks from this album in the playlist?',QMessageBox.Yes|QMessageBox.No)==QMessageBox.Yes:
-                    files=[x for x in self.paths if isinstance(x,Path) and x.suffix.lower()=='.mp3' and str(read_tags(x).get('TALB',''))==album and str(read_tags(x).get('TPE2') or read_tags(x).get('TPE1',''))==artist]
-                rows=[(self.playlist_row(x)[0][0],self.playlist_row(x)[0][1],self.playlist_row(x)[0][3]) for x in files]
-                pics=tag.getall('APIC'); dlg=MetadataEditor(self,dict(artist=artist,album=album,date=get('TDRC'),genre=get('TCON')),rows,pics[0].data if pics else b'')
+                if choice==choices[1]:files=list(dict.fromkeys(selected)) or [p]
+                elif choice==choices[2] and fields['album']:
+                    files=[]
+                    for x in self.paths:
+                        if not isinstance(x,Path) or x.suffix.lower() not in FORMATS:continue
+                        try:
+                            f,_=read_file(x)
+                            if (f['album'],f['artist'])==(fields['album'],fields['artist']):files.append(x)
+                        except Exception:continue
+                    files=list(dict.fromkeys(files)) or [p]
+                rows=[]; search_tracks=[]
+                for j,x in enumerate(files):
+                    row,seconds=self.playlist_row(x); rows.append((row[0],row[1],row[3])); search_tracks.append(SimpleNamespace(number=j+1,duration=seconds or 0))
+                dlg=MetadataEditor(self,fields,rows,art,search_tracks=search_tracks)
                 if not dlg.exec_():return
-                fields,names,data=dlg.values()
-                if QMessageBox.question(self,'Save tags',f'Update ID3 tags in {len(files)} MP3 file(s)?',QMessageBox.Yes|QMessageBox.No)!=QMessageBox.Yes:return
+                updated,names,data=dlg.values()
+                changes={k:v for k,v in updated.items() if v!=fields[k]}
+                if QMessageBox.question(self,'Save tags',f'Update metadata in {len(files)} audio file(s)?',QMessageBox.Yes|QMessageBox.No)!=QMessageBox.Yes:return
+                errors=[]; saved=0
                 for x,name in zip(files,names):
-                    tag=read_tags(x)
-                    for cls,value in [(TIT2,name),(TPE1,fields['artist']),(TPE2,fields['artist']),(TALB,fields['album']),(TDRC,fields['date']),(TCON,fields['genre'])]:
-                        tag.delall(cls.__name__)
-                        if value:tag.add(cls(encoding=3,text=[value]))
-                    if data!=dlg.original:
-                        tag.delall('APIC')
-                        if data:tag.add(APIC(encoding=3,mime='image/png' if data.startswith(b'\x89PNG') else 'image/jpeg',type=3,desc='Cover',data=data))
-                    tag.save(x,v2_version=3)
-                    if x in self.paths:
+                    try:
+                        write_file(x,changes,name,data if data!=dlg.original else None); saved+=1
                         item=self.list.item(self.paths.index(x)); values,_=self.playlist_row(x)
                         for c,v in enumerate(values):item.setText(c,v)
+                    except Exception as e:errors.append(f'{x.name}: {e}')
                 self.highlight_playing(); self.update_playlist_summary(); self.preview_selection()
+                if errors:QMessageBox.warning(self,'Save tags',f'Saved {saved}/{len(files)} files.\n'+'\n'.join(errors))
             except Exception as e:QMessageBox.warning(self,'Metadata',str(e))
-        else:QMessageBox.information(self,'Metadata','Select an audio CD or MP3 track.')
+        else:QMessageBox.information(self,'Metadata','Select an audio CD or supported audio file.')
     def tick(self):
         if self.closing:return
         self.poll_library(); self.poll_metadata(); self.poll_rip(); self.poll_scan(); self.scan_cd(); self.update_rip_buttons()
@@ -844,6 +859,11 @@ class Player(QWidget):
             elif easy:
                 self.info.setText('\n'.join([easy.get('title',[p.stem])[0],easy.get('artist',['Unknown artist'])[0],easy.get('album',['Unknown album'])[0],p.suffix.upper()[1:]]))
             pictures=getattr(raw,'pictures',[])
+            if p.suffix.lower()=='.ogg':
+                from file_metadata import read_file
+                _,data=read_file(p)
+                if data:
+                    pix=QPixmap(); pix.loadFromData(data); self.cover.setPixmap(pix.scaled(140,140,Qt.KeepAspectRatio,Qt.SmoothTransformation))
             if not pictures and getattr(raw,'tags',None) is not None and hasattr(raw.tags,'getall'):pictures=raw.tags.getall('APIC')
             if pictures:
                 pix=QPixmap(); pix.loadFromData(pictures[0].data); self.cover.setPixmap(pix.scaled(140,140,Qt.KeepAspectRatio,Qt.SmoothTransformation))
@@ -856,7 +876,8 @@ class Player(QWidget):
         if self.loader:
             self.loader.cancel.set(); self.loader.wait(); self.loader=None
         if self.restoring is None:self.save_session()
+        self.settings.setValue('playlist_header',self.list.header().saveState()); self.settings.setValue('cd_header',self.cd_list.header().saveState())
         self.settings.setValue('geometry',self.saveGeometry()); self.scan_executor.shutdown(wait=False,cancel_futures=True); self.close_device(); self.executor.shutdown(wait=False,cancel_futures=True); self.rip_executor.shutdown(wait=False,cancel_futures=True); event.accept()
 
 if __name__=='__main__':
-    app=QApplication(sys.argv); window=Player(); window.show(); sys.exit(app.exec_())
+    app=QApplication(sys.argv); apply_theme(app); window=Player(); window.show(); dark_title(window); sys.exit(app.exec_())

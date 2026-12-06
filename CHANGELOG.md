@@ -1,3 +1,45 @@
+## v0.7.0
+- Multi-format and multi-file metadata editing.
+- MusicBrainz album and cover search for local files.
+
+## v0.6.7
+- Improve horizontal and vertical scrollbar contrast with page-specific colors.
+- Use arrowless scrollbar tracks with draggable handles.
+
+## v0.6.6
+
+- Lighten native captions and active tabs to #777E87.
+- Move player and ripper artwork inward by adding right-side spacing.
+- Explicitly paint the player page blue.
+
+## v0.6.5
+
+- Reduce main window outer margins to 2 px and remove the tab pane frame.
+- Preserve inner page spacing and existing theme colors.
+
+## v0.6.4
+
+- Reapply dialog caption colors after native window mapping and activation.
+- Widen input dialogs to avoid clipped captions.
+
+## v0.6.3
+
+- Apply neutral title bar to Qt dialogs on show.
+- Use neutral gray outer frame and inactive tabs.
+
+## v0.6.2
+- Neutral charcoal title bar and active tab.
+- Tinted input fields and lists; move CD metadata button below cover.
+- Enlarge and center metadata artwork.
+
+## v0.6.1
+- Separate player, ripper and metadata themes; right-side artwork; playback icons; native Windows title colors.
+
+## v0.6.0
+- Add blue Fusion theme, bundled player/ripper/editor banners and application icon.
+- Persist playlist and CD table header settings.
+- Bundle image assets in the experimental executable.
+
 ## v0.5.4.1
 - Stop polling before executor shutdown and guard against late CD scans and session restoration.
 
