@@ -281,10 +281,47 @@ class Player(QWidget):
         button=QPushButton('Close'); button.clicked.connect(dialog.accept); layout.addWidget(button); dialog.exec_()
 
     def show_about(self):
-        dialog=QDialog(self); dialog.setWindowTitle('About Audio Studio'); layout=QVBoxLayout(dialog)
-        logo=QLabel(); logo.setAlignment(Qt.AlignCenter); logo.setPixmap(QPixmap(asset('audio_studio.png')).scaled(150,150,Qt.KeepAspectRatio,Qt.SmoothTransformation)); layout.addWidget(logo)
-        info=QLabel(f'<h2>Audio Studio v{VERSION}</h2><p>Music Player · Audio CD Ripper · Metadata Editor</p><p>Copyright © 2026 jupeso70<br>GPL-3.0-only</p><p><a href="{PROJECT_URL}">GitHub Repository</a></p>'); info.setAlignment(Qt.AlignCenter); info.setOpenExternalLinks(True); layout.addWidget(info)
-        button=QPushButton('Close'); button.clicked.connect(dialog.accept); layout.addWidget(button); dialog.exec_()
+        dialog = QDialog(self)
+        dialog.setWindowTitle('About Audio Studio')
+        layout = QVBoxLayout(dialog)
+
+        logo = QLabel()
+        logo.setAlignment(Qt.AlignCenter)
+        logo.setPixmap(
+            QPixmap(asset('audio_studio.png')).scaled(
+                150, 150,
+                Qt.KeepAspectRatio,
+                Qt.SmoothTransformation
+            )
+        )
+        layout.addWidget(logo)
+
+        info = QLabel(
+            f'<h2>Audio Studio v{VERSION}</h2>'
+            '<p>Music Player · Audio CD Ripper · Metadata Editor</p>'
+            '<p>Copyright © 2026 jupeso70</p>'
+            '<p><b>Free and Open-Source Software</b></p>'
+            '<p>Licensed under the GNU General Public License v3.0 '
+            '(GPL-3.0-only).</p>'
+            '<p>Free to download, use, study, modify and redistribute '
+            'under the terms of the GPL-3.0 license.</p>'
+            '<p>This software is provided without warranty.</p>'
+            f'<p><a href="{PROJECT_URL}">GitHub Repository</a> | '
+            '<a href="https://www.gnu.org/licenses/gpl-3.0.html">'
+            'GPL-3.0 License</a></p>'
+        )
+
+        info.setAlignment(Qt.AlignCenter)
+        info.setWordWrap(True)
+        info.setOpenExternalLinks(True)
+        layout.addWidget(info)
+
+        button = QPushButton('Close')
+        button.clicked.connect(dialog.accept)
+        layout.addWidget(button)
+
+        dialog.setMinimumWidth(480)
+        dialog.exec_()
 
     def reset_settings(self):
         if self.rip_future or self.loader:

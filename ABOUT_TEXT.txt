@@ -1,6 +1,0 @@
-Audio Studio v1.0.0
-Free and open-source software
-GPL-3.0-only
-Free to download, use, study, modify and redistribute under the terms of GPL-3.0.
-Copyright (C) 2026 jupeso70
-https://github.com/jupeso70/audio-studio
