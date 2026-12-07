@@ -1,4 +1,4 @@
-# Third-party notices — Audio Studio 1.0.0
+# Third-party notices — Audio Studio 1.0.1
 
 DRAFT — not cleared for binary distribution. Package versions and declared licenses below are from the supplied pip inspection. Runtime classification is based on the supplied archive listing. Original collected notices are under licenses/. Reference license texts do not replace component copyright notices.
 
@@ -35,7 +35,7 @@ Audio Studio is GPL-3.0-only. Users may use, study, modify, build and redistribu
 
 Do not distribute the binary until this record is complete.
 
-Application source: https://github.com/jupeso70/audio-studio/tree/v1.0.0 (verify exact v1.0.0 commit and build scripts against the executable).
+Application source: https://github.com/jupeso70/audio-studio/tree/v1.0.1 (verify exact v1.0.1 commit and build scripts against the executable).
 
 Candidate upstream source locations (not verified as exact corresponding source):
 - PyQt5: https://www.riverbankcomputing.com/software/pyqt/download5 — 5.15.11

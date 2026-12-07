@@ -1,4 +1,4 @@
-# Audio Studio v1.0.0 – User Guide
+# Audio Studio v1.0.1 – User Guide
 
 ## Music Player
 
@@ -33,6 +33,6 @@ You are free to:
 - Build your own executable.
 - Redistribute original or modified versions under the terms of the GPL-3.0 license.
 
-The application source code and build instructions for this release are available at https://github.com/jupeso70/audio-studio/tree/v1.0.0.
+The application source code and build instructions for this release are available at https://github.com/jupeso70/audio-studio/tree/v1.0.1.
 
-Third-party components retain their respective licenses. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [SOURCE_CODE.md](SOURCE_CODE.md) and the `licenses/` directory in the release preparation package for details. This software is provided without warranty, as described in the [LICENSE](LICENSE) file.
+Third-party components retain their respective licenses. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the `licenses/` directory for details. This software is provided without warranty, as described in the [LICENSE](LICENSE) file.

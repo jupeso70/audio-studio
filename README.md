@@ -1,6 +1,6 @@
 # Audio Studio
 
-![Version](https://img.shields.io/badge/version-1.0.0-blue)
+![Version](https://img.shields.io/badge/version-1.0.1-blue)
 ![Python](https://img.shields.io/badge/Python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows-lightgrey)
 ![GUI](https://img.shields.io/badge/GUI-PyQt5-green)
@@ -167,6 +167,12 @@ The tree shows the main application and documentation files, rather than every r
 
 ## Version history
 
+### v1.0.1 — Documentation and licensing improvements
+
+- Improved About dialog with licensing information and links.
+- Expanded README and consolidated third-party license and source documentation.
+- Removed redundant documentation files.
+
 ### v1.0.0 — Initial stable public release
 
 - Local music and audio CD playback.
@@ -202,6 +208,6 @@ You are free to:
 - Build your own executable.
 - Redistribute original or modified versions under the terms of the GPL-3.0 license.
 
-The application source code and build instructions for this release are available at https://github.com/jupeso70/audio-studio/tree/v1.0.0.
+The application source code and build instructions for this release are available at https://github.com/jupeso70/audio-studio/tree/v1.0.1.
 
 Third-party components retain their respective licenses. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the `licenses/` directory for license and corresponding source details. This software is provided without warranty, as described in the [LICENSE](LICENSE) file.

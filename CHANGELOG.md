@@ -1,3 +1,9 @@
+## v1.0.1 — 2026-12-07
+- Improve About dialog with GPL-3.0 licensing information and links.
+- Expand README with features, formats, usage and build instructions.
+- Consolidate third-party license and corresponding source documentation.
+- Remove redundant documentation files and update Windows executable version resources.
+
 ## v1.0.0
 - First release version; retain the tested v0.8.1 functionality and GUI.
 - Add Windows executable version resources and release documentation.
