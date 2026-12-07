@@ -1,20 +1,32 @@
-# Third-party notices
+# Third-party notices — Audio Studio 1.0.0
 
-Dependencies: PyQt5 (GPL/commercial), miniaudio Python bindings (MIT), Mutagen (GPL-2.0-or-later), PyInstaller (GPL with bootloader exception). Verify exact installed versions and bundled components before distribution. This is not a complete binary distribution notice.
+DRAFT — not cleared for binary distribution. Package versions and declared licenses below are from the supplied pip inspection. Runtime classification is based on the supplied archive listing. Original collected notices are under licenses/. Reference license texts do not replace component copyright notices.
 
-MusicBrainz and Cover Art Archive: external metadata services; metadata and images retain their respective rights.
+| Package | Version | Declared license | Bundle evidence |
+|---|---|---|---|
+| altgraph | 0.17.5 | MIT | Not established; build environment inventory |
+| cffi | 2.1.1 | MIT-0 | Present (archive inventory) |
+| lameenc | 1.9.0 | LGPL-3.0-or-later | Present (archive inventory) |
+| miniaudio | 1.73 | MIT | Present (archive inventory) |
+| mutagen | 1.48.1 | GPL-2.0-or-later | Present (archive inventory) |
+| numpy | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | Present (archive inventory) |
+| packaging | 26.4 | Apache-2.0 OR BSD-2-Clause | Not established; build environment inventory |
+| pefile | 2024.8.26 | MIT | Not established; build environment inventory |
+| pillow | 13.0.0 | MIT-CMU | Not established; build environment inventory |
+| pycparser | 3.12 | BSD-3-Clause | Not established; build environment inventory |
+| pyinstaller | 6.22.3 | GPLv2-or-later with a special exception which allows to use PyInstaller to build and distribute non-free programs (including commercial ones) | Present (bootloader) |
+| pyinstaller-hooks-contrib | 2026.10 | Not declared | Not established; build environment inventory |
+| PyQt5 | 5.15.11 | GPL v3 | Present (archive inventory) |
+| PyQt5-Qt5 | 5.15.2 | LGPL v3 | Present (archive inventory) |
+| PyQt5_sip | 12.20.1 | BSD-2-Clause | Present (archive inventory) |
+| pywin32-ctypes | 0.2.3 | BSD-3-Clause | Not established; build environment inventory |
+| setuptools | 84.2.1 | MIT | Not established; build environment inventory |
+| soundfile | 0.14.0 | BSD 3-Clause License | Present (archive inventory) |
+| typing_extensions | 4.16.0 | PSF-2.0 | Not established; build environment inventory |
+| pip | 25.0.1 | MIT | Not established; build environment inventory |
 
-- lameenc / LAME: LGPL family; verify exact distributed wheel and bundled library license and corresponding source obligations before binary release.
+## Native components requiring additional verification
+Python 3.12.10 (PSF and bundled third-party notices), Qt plugins and embedded third-party libraries (including software OpenGL, ANGLE, image codecs), LAME, libsndfile and its codecs, OpenBLAS and compiler runtime, OpenSSL 3, libffi, Microsoft redistributables. Exact native versions, copyright notices and applicable redistribution conditions remain to be verified. MusicBrainz and Cover Art Archive are external services; album art rights are separate.
 
-- SoundFile (BSD), NumPy (BSD), bundled libsndfile (LGPL): verify exact wheel licenses, bundled codecs and corresponding-source obligations before binary distribution.
-
-## Binary release checklist (pending)
-- Record exact installed package versions and wheel provenance in the Windows build environment.
-- Inspect PyInstaller output for Qt, miniaudio, LAME, libsndfile, NumPy and transitive native libraries; retain their actual license and copyright notices.
-- Verify GPL compatibility and applicable corresponding-source, relinking and redistribution obligations for the exact bundled components.
-- Review screenshot and album artwork rights separately before public distribution.
-
-This preliminary inventory is not a completed license audit.
-
-## v1.0.0 release gate
-The Windows build script records the installed package versions in `dist/build-dependencies.txt` (an environment inventory, not a definitive bundled-component list). Use the actual PyInstaller analysis and Windows wheel contents to identify distributed components, collect their license texts and arrange applicable corresponding source and relinking provisions. Include Qt, PyQt5-sip, Qt plugins, Python, CFFI and other transitive components if bundled. Do not publish the binary until these checks are complete. The source archive is not a substitute for corresponding source of bundled third-party GPL/LGPL components. Review album artwork in screenshots before publishing the source archive as well.
+## Application license
+Audio Studio is GPL-3.0-only. Users may use, study, modify, build and redistribute it under that license. Third-party licenses and notices remain applicable; the application license does not replace them.
